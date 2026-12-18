@@ -779,3 +779,183 @@ def test_visual_tracker_zero_aabb_overlap_and_road_bounds():
         assert max_checked > 0
     finally:
         app.pygame.quit()
+
+
+def test_visual_tracker_moves_immediately_on_green_onset():
+    """Lead vehicles (including heavy trucks/buses) start moving immediately on green without a 2-3s freeze."""
+    sess = SimSession(scenario_id="S3_FREIGHT", seed=7, sim_duration_sec=60.0, use_rl=False)
+    sess.env.arrival_schedule = {}
+    sess.env.inject_vehicles("East", "truck", count=2)
+    sess.env.inject_vehicles("East", "car", count=2)
+    app = SimulationApp(session=sess, headless_display=True)
+    try:
+        _, tel = sess.env.get_state_and_telemetry()
+        app.tracker.sync(sess.env, tel, tick_progress=0.0)
+        for _ in range(20):
+            app.tracker.sync(sess.env, tel, tick_progress=0.0)
+            app.tracker.update(0.1)
+
+        # Trigger North -> East switch (3s Yellow + 2s All-Red) so East turns GREEN on step 5.
+        sess.env.begin_macro_action(4, allow_gap_out=False)  # East-11s
+        for _ in range(YELLOW_DURATION + ALL_RED_DURATION):
+            sess.env.tick_one_second()
+            _, tel = sess.env.get_state_and_telemetry()
+            app.tracker.sync(sess.env, tel, tick_progress=0.0)
+            app.tracker.update(1.0)
+
+        assert sess.env.current_phase == 1
+        assert sess.env.is_yellow == 0 and sess.env.is_all_red == 0
+
+        lead_before = {
+            vv.veh_id: vv.s
+            for vv in app.tracker.vehicles_by_app["East"]
+            if vv.s >= -5.0
+        }
+        assert lead_before, "Expected lead vehicles queued at East stop line at green onset"
+
+        for _ in range(3):
+            app.tracker.update(1.0 / 30.0)
+
+        lead_after = {vv.veh_id: vv for vv in app.tracker.vehicles_by_app["East"]}
+        for vid, s0 in lead_before.items():
+            assert lead_after[vid].speed > 0.0, f"Vehicle {vid} stayed stationary after green onset"
+            assert lead_after[vid].s > s0, f"Vehicle {vid} did not advance after green onset"
+    finally:
+        app.pygame.quit()
+
+
+def test_button_surge_trucks_and_bikes_move_immediately_on_green():
+    """+Trucks, +Bikes, and +Autorikshaw stack vertically, inject in random directions, and move immediately on green."""
+    sess = SimSession(scenario_id="S2_BALANCED", seed=1, sim_duration_sec=120.0, use_rl=False)
+    sess.env.arrival_schedule = {}
+    app = SimulationApp(session=sess, headless_display=True)
+    try:
+        # Verify vertical stack alignment and non-overlap of the 3 surge buttons
+        r_trk = app.btn_truck_surge.rect
+        r_bik = app.btn_bike_surge.rect
+        r_aut = app.btn_rickshaw_surge.rect
+        assert r_trk.x == r_bik.x == r_aut.x
+        assert r_trk.bottom <= r_bik.top < r_bik.bottom <= r_aut.top
+        for i, b1 in enumerate(app.buttons):
+            for b2 in app.buttons[i + 1 :]:
+                assert not b1.rect.colliderect(b2.rect)
+
+        # Click +Trucks (5 trucks), +Bikes (12 bikes), and +Autorikshaw (8 rickshaws)
+        app.handle_click(r_trk.center)
+        app.handle_click(r_bik.center)
+        app.handle_click(r_aut.center)
+
+        all_queued = [qv for q in sess.env.queues.values() for qv in q]
+        assert sum(1 for qv in all_queued if qv.vehicle_class == "truck") == 5
+        assert sum(1 for qv in all_queued if qv.vehicle_class == "bike") == 12
+        assert sum(1 for qv in all_queued if qv.vehicle_class == "rickshaw") == 8
+
+        # Random directions: vehicles are distributed across multiple approaches
+        truck_apps = {a for a, q in sess.env.queues.items() if any(v.vehicle_class == "truck" for v in q)}
+        bike_apps = {a for a, q in sess.env.queues.items() if any(v.vehicle_class == "bike" for v in q)}
+        rick_apps = {a for a, q in sess.env.queues.items() if any(v.vehicle_class == "rickshaw" for v in q)}
+        assert len(truck_apps) >= 2
+        assert len(bike_apps) >= 2
+        assert len(rick_apps) >= 2
+
+        _, tel = sess.env.get_state_and_telemetry()
+        app.tracker.sync(sess.env, tel, tick_progress=0.0)
+        for _ in range(40):
+            app.tracker.sync(sess.env, tel, tick_progress=0.0)
+            app.tracker.update(0.1)
+
+        # Switch to an approach with trucks (e.g. first in APPROACH_ORDER with trucks) -> moves immediately
+        t_app = next(a for a in ("East", "West", "North", "South") if a in truck_apps)
+        t_action = ("North", "East", "South", "West").index(t_app) * 3
+        sess.env.begin_macro_action(t_action, allow_gap_out=False)
+        for _ in range(YELLOW_DURATION + ALL_RED_DURATION):
+            sess.env.tick_one_second()
+            _, tel = sess.env.get_state_and_telemetry()
+            app.tracker.sync(sess.env, tel, tick_progress=0.0)
+            app.tracker.update(1.0)
+
+        assert app.tracker.active_green_app == t_app
+        t_front = {vv.veh_id: vv.s for vv in app.tracker.vehicles_by_app[t_app] if vv.s >= -5.0}
+        assert len(t_front) >= 1
+        for _ in range(3):
+            app.tracker.update(1.0 / 30.0)
+        for vv in app.tracker.vehicles_by_app[t_app]:
+            if vv.veh_id in t_front:
+                assert vv.speed > 0.0 and vv.s > t_front[vv.veh_id]
+
+        # Finish active green, then switch to an approach with bikes -> moves immediately
+        while not sess.env.needs_decision():
+            sess.env.tick_one_second()
+            _, tel = sess.env.get_state_and_telemetry()
+            app.tracker.sync(sess.env, tel, tick_progress=0.0)
+            app.tracker.update(1.0)
+
+        b_app = next(a for a in ("South", "North", "East", "West") if a in bike_apps and a != t_app)
+        b_action = ("North", "East", "South", "West").index(b_app) * 3
+        sess.env.begin_macro_action(b_action, allow_gap_out=False)
+        for _ in range(YELLOW_DURATION + ALL_RED_DURATION):
+            sess.env.tick_one_second()
+            _, tel = sess.env.get_state_and_telemetry()
+            app.tracker.sync(sess.env, tel, tick_progress=0.0)
+            app.tracker.update(1.0)
+
+        assert app.tracker.active_green_app == b_app
+        b_front = {vv.veh_id: vv.s for vv in app.tracker.vehicles_by_app[b_app] if vv.s >= -5.0}
+        assert len(b_front) >= 1
+        for _ in range(3):
+            app.tracker.update(1.0 / 30.0)
+        for vv in app.tracker.vehicles_by_app[b_app]:
+            if vv.veh_id in b_front:
+                assert vv.speed > 0.0 and vv.s > b_front[vv.veh_id]
+
+        # Injecting trucks directly while East is already GREEN must never freeze them at the stop line.
+        while not sess.env.needs_decision():
+            sess.env.tick_one_second()
+            _, tel = sess.env.get_state_and_telemetry()
+            app.tracker.sync(sess.env, tel, tick_progress=0.0)
+            app.tracker.update(1.0)
+        sess.env.queues["East"].clear()
+        sess.env.begin_macro_action(4, allow_gap_out=False)  # East-11s
+        for _ in range(YELLOW_DURATION + ALL_RED_DURATION):
+            sess.env.tick_one_second()
+            _, tel = sess.env.get_state_and_telemetry()
+            app.tracker.sync(sess.env, tel, tick_progress=0.0)
+            app.tracker.update(1.0)
+        sess.env.inject_vehicles("East", "truck", 3)
+        _, tel = sess.env.get_state_and_telemetry()
+        app.tracker.sync(sess.env, tel, tick_progress=0.0)
+        for _ in range(6):
+            sess.env.tick_one_second()
+            _, tel = sess.env.get_state_and_telemetry()
+            for sub in range(30):
+                app.tracker.sync(sess.env, tel, (sub + 1) / 30.0)
+                app.tracker.update(1.0 / 30.0)
+            for vv in app.tracker.vehicles_by_app["East"]:
+                if vv.state == "queued" and -5.0 <= vv.s <= 900.0:
+                    assert vv.speed > 0.0
+    finally:
+        app.pygame.quit()
+
+
+def test_continuous_random_arrivals_continue_past_sim_duration():
+    """Live SimSession keeps adding random vehicles to all approaches past `sim_duration_sec` until stopped."""
+    sess = SimSession(scenario_id="S2_BALANCED", seed=1, sim_duration_sec=30.0, use_rl=False)
+    app = SimulationApp(session=sess, headless_display=True)
+    try:
+        for _ in range(30):
+            sess.step_one_second()
+            _, tel = sess.env.get_state_and_telemetry()
+            app.tracker.sync(sess.env, tel, tick_progress=0.0)
+            app.tracker.update(1.0)
+
+        arrived_at_horizon = sess.env.total_arrived
+        for _ in range(60):
+            sess.step_one_second()
+            _, tel = sess.env.get_state_and_telemetry()
+            app.tracker.sync(sess.env, tel, tick_progress=0.0)
+            app.tracker.update(1.0)
+
+        assert sess.env.current_time == 90.0
+        assert sess.env.total_arrived > arrived_at_horizon + 10
+    finally:
+        app.pygame.quit()

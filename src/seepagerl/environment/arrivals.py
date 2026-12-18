@@ -32,6 +32,46 @@ def sample_scenario_config(
     return scenario_configs["S2_BALANCED"]
 
 
+def build_arrival_events_for_tick(
+    arrival_rng: random.Random,
+    scenario_id: str,
+    t_sec: float,
+    warmup_sec: float = 0.0,
+    sim_duration_sec: float = 300.0,
+    scenario_configs: Mapping[str, Dict[str, Any]] = SCENARIO_CONFIGS,
+    turn_probabilities: Mapping[str, float] = TURN_PROBABILITIES,
+) -> List[ArrivalEvent]:
+    """Sample one second of exogenous arrivals using only ``arrival_rng``."""
+    cfg = sample_scenario_config(
+        scenario_id=scenario_id,
+        t_sec=float(t_sec),
+        warmup_sec=warmup_sec,
+        sim_duration_sec=sim_duration_sec,
+        scenario_configs=scenario_configs,
+    )
+    prob_ns = cfg["arrival_prob_ns"]
+    prob_ew = cfg["arrival_prob_ew"]
+    classes = list(cfg["class_probs"].keys())
+    weights = list(cfg["class_probs"].values())
+    turn_choices = list(turn_probabilities.keys())
+    turn_weights = list(turn_probabilities.values())
+    events: List[ArrivalEvent] = []
+
+    for app in ("North", "South"):
+        if arrival_rng.random() < prob_ns:
+            v_cls = arrival_rng.choices(classes, weights=weights, k=1)[0]
+            turn = arrival_rng.choices(turn_choices, weights=turn_weights, k=1)[0]
+            events.append((app, v_cls, turn))
+
+    for app in ("East", "West"):
+        if arrival_rng.random() < prob_ew:
+            v_cls = arrival_rng.choices(classes, weights=weights, k=1)[0]
+            turn = arrival_rng.choices(turn_choices, weights=turn_weights, k=1)[0]
+            events.append((app, v_cls, turn))
+
+    return events
+
+
 def build_arrival_schedule(
     arrival_rng: random.Random,
     scenario_id: str,
@@ -42,36 +82,18 @@ def build_arrival_schedule(
 ) -> Dict[int, List[ArrivalEvent]]:
     """Build deterministic time-indexed exogenous arrival events using only ``arrival_rng``."""
     total_ticks = int(math.ceil(sim_duration_sec))
-    turn_choices = list(turn_probabilities.keys())
-    turn_weights = list(turn_probabilities.values())
     schedule: Dict[int, List[ArrivalEvent]] = {}
 
     for t in range(total_ticks):
-        cfg = sample_scenario_config(
+        events = build_arrival_events_for_tick(
+            arrival_rng=arrival_rng,
             scenario_id=scenario_id,
             t_sec=float(t),
             warmup_sec=warmup_sec,
             sim_duration_sec=sim_duration_sec,
             scenario_configs=scenario_configs,
+            turn_probabilities=turn_probabilities,
         )
-        prob_ns = cfg["arrival_prob_ns"]
-        prob_ew = cfg["arrival_prob_ew"]
-        classes = list(cfg["class_probs"].keys())
-        weights = list(cfg["class_probs"].values())
-        events: List[ArrivalEvent] = []
-
-        for app in ("North", "South"):
-            if arrival_rng.random() < prob_ns:
-                v_cls = arrival_rng.choices(classes, weights=weights, k=1)[0]
-                turn = arrival_rng.choices(turn_choices, weights=turn_weights, k=1)[0]
-                events.append((app, v_cls, turn))
-
-        for app in ("East", "West"):
-            if arrival_rng.random() < prob_ew:
-                v_cls = arrival_rng.choices(classes, weights=weights, k=1)[0]
-                turn = arrival_rng.choices(turn_choices, weights=turn_weights, k=1)[0]
-                events.append((app, v_cls, turn))
-
         if events:
             schedule[t] = events
 
