@@ -5,7 +5,7 @@ Fixes applied (Phase 4 Rectification):
   - Native canvas matched identically to `images/mod_int.png` (1400 x 922; zero South crop)
   - Curb/crosswalk-verified APPROACH_GEOMETRY and Bike Box coordinates within painted asphalt
   - Scaled vehicle sprites (0.82x) + cross-chain 2D clearance eliminating AABB overlaps
-  - Fixed `_platoon_target` (`t_go <= 0.0` only) so lead vehicles never bolt before SimCore discharge
+  - Immediate green-onset vehicle discharge (queued vehicles cleared in the active green move immediately on green without artificial stop-line freeze)
   - Replaced `id(qv)` tracking with monotonic `qv.veh_id` (zero memory-reuse aliasing)
   - Added S4 auto-profile transition in `SimSession`, full pair_bank EQPI, numpad +/-, cached badges
 """
@@ -43,6 +43,7 @@ from rl_agent import (
     is_starvation_mask_active,
 )
 from rl_state import SeepageParams, compute_seepage_clear_time
+from seepagerl.environment.arrivals import build_arrival_events_for_tick
 
 ROOT_DIR = Path(__file__).resolve().parent
 IMAGES_DIR = ROOT_DIR / "images"
@@ -76,11 +77,13 @@ class SimSession:
         use_rl: bool = USE_RL,
         enable_mask: bool = ENABLE_STARVATION_MASK,
         model_path: str = MODEL_PATH,
+        continuous_arrivals: bool = True,
     ) -> None:
         self.params = SeepageParams()
         self.scenario_id = scenario_id
         self.seed = seed
         self.sim_duration_sec = sim_duration_sec
+        self.continuous_arrivals = continuous_arrivals
         self.env = HeadlessTrafficEnv(
             sim_duration_sec=sim_duration_sec,
             warmup_sec=0.0,
@@ -231,6 +234,29 @@ class SimSession:
             for rec in self.decision_log:
                 f.write(_json.dumps(rec) + "\n")
 
+    def _ensure_continuous_arrivals_at(self, t_int: int) -> None:
+        """Extend arrivals and optional jitter past `sim_duration_sec` so live runs never dry up."""
+        if not self.continuous_arrivals or t_int < int(math.ceil(self.env.sim_duration_sec)):
+            return
+        if t_int not in self.env.arrival_schedule:
+            events = build_arrival_events_for_tick(
+                arrival_rng=self.env.arrival_rng,
+                scenario_id=self.scenario_id,
+                t_sec=float(t_int),
+                warmup_sec=self.env.warmup_sec,
+                sim_duration_sec=self.sim_duration_sec,
+            )
+            if events:
+                self.env.arrival_schedule[t_int] = events
+        j = min(0.5, max(0.0, float(self.env.params.stochastic_jitter)))
+        if j > 0.0 and t_int not in self.env.jitter_schedule:
+            rng = self.env.dynamics_rng
+            self.env.jitter_schedule[t_int] = (
+                rng.uniform(1.0 - j, 1.0 + j),
+                rng.uniform(1.0 - j, 1.0 + j),
+                rng.uniform(1.0 - j, 1.0 + j),
+            )
+
     def step_one_second(self) -> None:
         # Synchronize live S4 regime-shift profile switch at midpoint (matching HeadlessTrafficEnv)
         if self.scenario_id == "S4_REGIME_SHIFT" and not self._s4_switched_post:
@@ -239,6 +265,8 @@ class SimSession:
             if self.env.current_time >= shift_t:
                 self._s4_switched_post = True
                 self.set_profile("freight_priority")
+
+        self._ensure_continuous_arrivals_at(int(round(self.env.current_time)))
 
         if self.env.needs_decision():
             act = self._choose_action()
@@ -472,6 +500,7 @@ class VisualTrafficTracker:
         self.sprite_cache = sprite_cache
         self.vehicles_by_app: Dict[str, List[VisualVehicle]] = {app: [] for app in APPROACH_GEOMETRY}
         self.green_release_times: Dict[int, float] = {}
+        self.active_green_app: Optional[str] = None
         self._initialized = False
         self._last_env_id: Optional[int] = None
         self._last_sim_time: float = -1.0
@@ -489,7 +518,8 @@ class VisualTrafficTracker:
 
         params = env.params
         g_rem = int(env._live_green_rem)
-        if getattr(env, "_live_green_initialized", False) and app in env._phase_discharge_state:
+        is_continuation = not getattr(env, "_live_phase_switched", True)
+        if (getattr(env, "_live_green_initialized", False) or is_continuation) and app in env._phase_discharge_state:
             st = dict(env._phase_discharge_state[app])
         else:
             counts = {k: 0 for k in params.pcu_weights}
@@ -618,7 +648,8 @@ class VisualTrafficTracker:
         ]
         if not is_red_or_yellow:
             for vv in queued_2w:
-                if not vv.is_seeping:
+                if not vv.is_seeping or vv.s <= 2.0:
+                    vv.is_seeping = False
                     vv.seep_slot_idx = None
             return
 
@@ -712,6 +743,12 @@ class VisualTrafficTracker:
             self._last_env_id = env_id
             self._last_sim_time = sim_time
             self._last_discharged = dict(env.class_discharged_counts)
+            is_green = (
+                env.is_yellow == 0
+                and getattr(env, "is_all_red", 0) == 0
+                and (env._live_green_rem > 0 or getattr(env, "_live_green_elapsed", 0) > 0)
+            )
+            self.active_green_app = APPROACH_ORDER[env.current_phase] if is_green else None
             self.green_release_times = self._compute_green_release_schedule(env, tick_progress)
             return
 
@@ -797,6 +834,12 @@ class VisualTrafficTracker:
         self._last_env_id = env_id
         self._last_sim_time = sim_time
         self._last_discharged = dict(env.class_discharged_counts)
+        is_green = (
+            env.is_yellow == 0
+            and getattr(env, "is_all_red", 0) == 0
+            and (env._live_green_rem > 0 or getattr(env, "_live_green_elapsed", 0) > 0)
+        )
+        self.active_green_app = APPROACH_ORDER[env.current_phase] if is_green else None
         self.green_release_times = self._compute_green_release_schedule(env, tick_progress)
 
     def _step_vehicle(
@@ -806,6 +849,7 @@ class VisualTrafficTracker:
         target_lat: float,
         dt_sim: float,
         paced_speed: Optional[float] = None,
+        vlist: Optional[List[VisualVehicle]] = None,
     ) -> None:
         max_spd, accel_rate, decel_rate = VEHICLE_KINEMATICS[vv.v_class]
         dist = s_limit - vv.s
@@ -818,7 +862,7 @@ class VisualTrafficTracker:
             vv.speed = 0.0
             vv.accel = 0.0
             if not (vv.is_seeping and vv.s < 2.0):
-                vv.lat += (target_lat - vv.lat) * min(1.0, dt_sim * 10.0)
+                self._try_update_lat(vv, target_lat, dt_sim, 10.0, vlist)
             return
         else:
             v_stop = math.sqrt(max(0.0, 2.0 * decel_rate * dist))
@@ -832,27 +876,41 @@ class VisualTrafficTracker:
         vv.speed = max(0.0, vv.speed + step_dv)
         vv.s = min(s_limit, vv.s + vv.speed * dt_sim)
 
-        if vv.state == "departing" and vv.s >= APPROACH_GEOMETRY[vv.approach]["s_enter"]:
+        if vv.s >= APPROACH_GEOMETRY[vv.approach]["s_enter"]:
             return
         # Wait until crossing s >= 2.0 (past stopped vehicles at s <= 0) before sliding laterally across Bike Box cols
         if vv.is_seeping and vv.s < 2.0:
             desired_lat = APPROACH_GEOMETRY[vv.approach]["lane_centers"][0]
         else:
             desired_lat = target_lat
-        vv.lat += (desired_lat - vv.lat) * min(1.0, dt_sim * 8.0)
+        self._try_update_lat(vv, desired_lat, dt_sim, 8.0, vlist)
+
+    def _try_update_lat(
+        self,
+        vv: VisualVehicle,
+        desired_lat: float,
+        dt_sim: float,
+        rate: float,
+        vlist: Optional[List[VisualVehicle]],
+    ) -> None:
+        new_lat = vv.lat + (desired_lat - vv.lat) * min(1.0, dt_sim * rate)
+        if vlist is not None:
+            for other in vlist:
+                if other is vv:
+                    continue
+                if other.s > vv.s - vv.length - 4.0 and vv.s > other.s - other.length - 4.0:
+                    thresh = 0.5 * (vv.width + other.width) + 1.0
+                    if abs(other.lat - new_lat) < thresh and abs(other.lat - new_lat) < abs(other.lat - vv.lat):
+                        return
+        vv.lat = new_lat
 
     def _platoon_target(self, vv: VisualVehicle, geom: Dict[str, Any]) -> Tuple[float, Optional[float]]:
-        if vv.state == "departing":
+        if vv.state == "departing" or vv.approach == self.active_green_app:
             return geom["exit_s"] + 200.0, None
 
         t_go = self.green_release_times.get(vv.veh_id)
-        if t_go is not None:
-            if t_go <= 0.0:
-                return geom["exit_s"] + 200.0, None
-            dist_to_line = max(0.0, -vv.s)
-            if dist_to_line <= 0.5:
-                return 0.0, 0.0
-            return geom["exit_s"] + 200.0, dist_to_line / max(t_go, 0.05)
+        if t_go is not None or (not vv.is_seeping and vv.s > 1.0):
+            return geom["exit_s"] + 200.0, None
 
         return (0.0 if not vv.is_seeping else vv.seep_target_s), None
 
@@ -876,18 +934,12 @@ class VisualTrafficTracker:
                 # Unified 2D clearance check per chain against ALL laterally intersecting leaders ahead
                 for vv in sorted(vlist, key=lambda x: x.s, reverse=True):
                     if vv.seep_slot_idx is not None:
-                        if vv.state == "departing":
+                        if vv.state == "departing" or vv.approach == self.active_green_app:
                             base_limit, paced_spd = geom["exit_s"] + 200.0, None
                         else:
                             t_go = self.green_release_times.get(vv.veh_id)
-                            if t_go is not None:
-                                if t_go <= 0.0:
-                                    base_limit, paced_spd = geom["exit_s"] + 200.0, None
-                                else:
-                                    box_front = geom["box_s"][0]
-                                    dist_box = max(0.0, box_front - vv.s)
-                                    base_limit = box_front if dist_box <= 0.5 else geom["exit_s"] + 200.0
-                                    paced_spd = 0.0 if dist_box <= 0.5 else dist_box / max(t_go, 0.05)
+                            if t_go is not None or vv.s > geom["box_s"][0] + 1.0:
+                                base_limit, paced_spd = geom["exit_s"] + 200.0, None
                             else:
                                 base_limit, paced_spd = vv.seep_target_s, None
                         target_lat = vv.seep_target_lat
@@ -897,16 +949,16 @@ class VisualTrafficTracker:
 
                     s_limit = base_limit
                     for other in vlist:
-                        if other is vv or other.s <= vv.s:
+                        if other is vv or other.s <= vv.s or (other.s - other.length > geom["exit_s"]):
                             continue
                         # Skip cross-zone curb filter check once front-seeping 2W enters open curb channel above stopped queue
                         lat_overlap = abs(other.lat - vv.lat) < 0.5 * (vv.width + other.width) + 1.0
                         same_col = (vv.seep_slot_idx is not None and other.seep_slot_idx == vv.seep_slot_idx)
                         if lat_overlap or same_col:
-                            gap = 12.0 if (vv.state == "departing" or paced_spd is not None) else 8.0
+                            gap = 12.0 if (vv.state == "departing" or vv.approach == self.active_green_app or paced_spd is not None) else 8.0
                             s_limit = min(s_limit, other.s - other.length - gap)
 
-                    self._step_vehicle(vv, s_limit, target_lat, sub_dt, paced_spd)
+                    self._step_vehicle(vv, s_limit, target_lat, sub_dt, paced_spd, vlist=vlist)
 
                 self.vehicles_by_app[app] = [
                     vv for vv in vlist
@@ -1050,40 +1102,46 @@ class SimulationApp:
         self.init_buttons()
 
     def init_buttons(self) -> None:
-        by = VIEW_H + 42
-        bw = 94
+        by = VIEW_H + 40
         bh = 38
-        gx = 7
+        gx = 6
         bx = 524
 
-        self.btn_balanced = UIButton((bx, by, bw, bh), "Balanced", "1", (30, 80, 50))
-        bx += bw + gx
-        self.btn_commuter = UIButton((bx, by, bw, bh), "Commuter", "2", (25, 65, 100))
-        bx += bw + gx
-        self.btn_freight = UIButton((bx, by, bw, bh), "Freight", "3", (110, 55, 15))
-        bx += bw + gx
-        self.btn_emergency = UIButton((bx, by, bw, bh), "Emergency", "4", (110, 25, 25))
-        bx += bw + gx
-        self.btn_scenario = UIButton((bx, by, 92, bh), "Scenario", "N", (50, 60, 90))
+        # Row 1: preference profiles (left column x=524..906)
+        bw1 = 91
+        self.btn_balanced = UIButton((bx, by, bw1, bh), "Balanced", "1", (30, 80, 50))
+        bx += bw1 + gx
+        self.btn_commuter = UIButton((bx, by, bw1, bh), "Commuter", "2", (25, 65, 100))
+        bx += bw1 + gx
+        self.btn_freight = UIButton((bx, by, bw1, bh), "Freight", "3", (110, 55, 15))
+        bx += bw1 + gx
+        self.btn_emergency = UIButton((bx, by, bw1, bh), "Emergency", "4", (110, 25, 25))
 
-        by2 = by + bh + 10
+        # Row 2: RL/mask/scenario controls (left column x=524..906)
+        by2 = by + bh + 6
         bx = 524
-        self.btn_mode = UIButton((bx, by2, bw, bh), "RL / Fixed", "M", (45, 52, 75))
-        bx += bw + gx
-        self.btn_mask = UIButton((bx, by2, bw, bh), "Mask ON/OFF", "S", (45, 52, 75))
-        bx += bw + gx
-        self.btn_pause = UIButton((bx, by2, 78, bh), "Pause", "Spc", (55, 60, 85))
-        bx += 78 + gx
-        self.btn_speed = UIButton((bx, by2, 62, bh), "Speed", "+/-", (55, 60, 85))
-        bx += 62 + gx
-        self.btn_truck_surge = UIButton((bx, by2, 72, bh), "+ Trucks", "B", (90, 45, 15))
-        bx += 72 + gx
-        self.btn_bike_surge = UIButton((bx, by2, 72, bh), "+ Bikes", "T", (20, 80, 70))
+        self.btn_mode = UIButton((bx, by2, 123, bh), "RL / Fixed", "M", (45, 52, 75))
+        bx += 123 + gx
+        self.btn_mask = UIButton((bx, by2, 123, bh), "Mask ON/OFF", "S", (45, 52, 75))
+        bx += 123 + gx
+        self.btn_scenario = UIButton((bx, by2, 124, bh), "Scenario", "N", (50, 60, 90))
+
+        # Row 3: playback controls (left column x=524..906)
+        by3 = by2 + bh + 6
+        self.btn_pause = UIButton((524, by3, 188, bh), "Pause", "Spc", (55, 60, 85))
+        self.btn_speed = UIButton((718, by3, 188, bh), "Speed", "+/-", (55, 60, 85))
+
+        # Right vertical column: vehicle surge injection buttons
+        sx = 918
+        sw = 124
+        self.btn_truck_surge = UIButton((sx, by, sw, bh), "+ Trucks", "B", (90, 45, 15))
+        self.btn_bike_surge = UIButton((sx, by2, sw, bh), "+ Bikes", "T", (20, 80, 70))
+        self.btn_rickshaw_surge = UIButton((sx, by3, sw, bh), "+ Autorikshaw", "R", (105, 85, 15))
 
         self.buttons = [
             self.btn_balanced, self.btn_commuter, self.btn_freight, self.btn_emergency,
             self.btn_scenario, self.btn_mode, self.btn_mask, self.btn_pause,
-            self.btn_speed, self.btn_truck_surge, self.btn_bike_surge,
+            self.btn_speed, self.btn_truck_surge, self.btn_bike_surge, self.btn_rickshaw_surge,
         ]
 
     def _wait_aurora_color(self, wait_sec: float) -> Tuple[int, int, int, int]:
@@ -1146,7 +1204,12 @@ class SimulationApp:
             for vv, cx, cy, dx, dy in self.tracker.get_draw_list(app):
                 if (vv.dir_name, vv.v_class) not in self.sprite_cache:
                     continue
-                has_green_go = (vv.veh_id in release_map) and (release_map[vv.veh_id] <= 0.25 or vv.speed >= 12.0)
+                has_green_go = (
+                    (vv.state == "departing")
+                    or (vv.approach == self.tracker.active_green_app)
+                    or (vv.veh_id in release_map)
+                    or (vv.speed >= 12.0)
+                )
                 is_braking = ((vv.speed < 12.0 and vv.s <= 65.0) and not has_green_go) or (vv.accel < -30.0)
                 self._draw_vehicle_sprite(vv, cx, cy, dx, dy, braking=is_braking)
 
@@ -1430,6 +1493,12 @@ class SimulationApp:
         idx = SCENARIO_CYCLE.index(self.session.scenario_id) if self.session.scenario_id in SCENARIO_CYCLE else 0
         self.session.reset_scenario(scenario_id=SCENARIO_CYCLE[(idx + 1) % len(SCENARIO_CYCLE)])
 
+    def _inject_random_surge(self, vehicle_class: str, count: int) -> None:
+        rng = self.session.env.agent_rng
+        for _ in range(int(count)):
+            app = rng.choice(APPROACH_ORDER)
+            self.session.env.inject_vehicles(app, vehicle_class, 1)
+
     def handle_click(self, pos: Tuple[int, int]) -> None:
         sess = self.session
         if self.btn_balanced.rect.collidepoint(pos):
@@ -1453,11 +1522,11 @@ class SimulationApp:
             i = speeds.index(self.playback_speed) if self.playback_speed in speeds else 1
             self.playback_speed = speeds[(i + 1) % len(speeds)]
         elif self.btn_truck_surge.rect.collidepoint(pos):
-            sess.env.inject_vehicles("East", "truck", 3)
-            sess.env.inject_vehicles("West", "bus", 2)
+            self._inject_random_surge("truck", 5)
         elif self.btn_bike_surge.rect.collidepoint(pos):
-            sess.env.inject_vehicles("North", "bike", 6)
-            sess.env.inject_vehicles("South", "bike", 6)
+            self._inject_random_surge("bike", 12)
+        elif self.btn_rickshaw_surge.rect.collidepoint(pos):
+            self._inject_random_surge("rickshaw", 8)
 
     def handle_key(self, event: Any) -> None:
         pygame = self.pygame
@@ -1483,11 +1552,11 @@ class SimulationApp:
         elif event.key in (pygame.K_MINUS, pygame.K_UNDERSCORE, pygame.K_KP_MINUS):
             self.playback_speed = max(0.5, self.playback_speed / 2.0)
         elif event.key == pygame.K_b:
-            sess.env.inject_vehicles("East", "truck", 3)
-            sess.env.inject_vehicles("West", "bus", 2)
+            self._inject_random_surge("truck", 5)
         elif event.key == pygame.K_t:
-            sess.env.inject_vehicles("North", "bike", 6)
-            sess.env.inject_vehicles("South", "bike", 6)
+            self._inject_random_surge("bike", 12)
+        elif event.key == pygame.K_r:
+            self._inject_random_surge("rickshaw", 8)
         elif event.key == pygame.K_p:
             pygame.image.save(self.screen, str(IMAGES_DIR / "dashboard_screenshot.png"))
 
