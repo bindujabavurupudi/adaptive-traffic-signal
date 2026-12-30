@@ -80,7 +80,7 @@ python sumo_simulation.py --controller edge --model artifacts/runs/v6_sumo_clean
 Saved scenarios retain `.net.xml`, `.rou.xml`, `.sumocfg`, and `summary.json` under `artifacts/sumo_gui_runs/`. Open any saved scenario in NetEdit via `netedit --sumocfg-file <path-to-eval.sumocfg>`.
 
 ### Pygame Hotkeys (`simulation.py`)
-`1`–`4` switch canonical preference weights (`balanced`, `commuter_priority`, `freight_priority`, `heavy_freight_priority` via legacy `emergency_corridor` key map) • `M` toggle RL vs. Fixed • `S` toggle EDF mask • `N` cycle scenarios • `Space` pause • `+`/`-` speed • `B`/`T` inject surge • `P` capture screenshot.
+`1`–`4` switch canonical preference weights (`balanced`, `commuter_priority`, `freight_priority`, `heavy_freight_priority` via legacy `emergency_corridor` key map) • `M` toggle RL vs. Fixed • `S` toggle EDF mask • `N` cycle scenarios • `Space` pause • `+`/`-` speed • `B`/`T`/`R` inject random-direction truck/bike/autorikshaw surge • `P` capture screenshot.
 
 ---
 

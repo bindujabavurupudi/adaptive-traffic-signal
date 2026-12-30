@@ -52,12 +52,13 @@ class HeuristicEDFScheduler:
         waits = {a: float(obs.max_wait_sec_by_approach[a]) for a in root_config.APPROACH_ORDER}
         t_clear = {a: float(obs.clearance_sec_by_approach[a]) for a in root_config.APPROACH_ORDER}
         q_counts = {a: sum(obs.queue_counts_by_approach[a].values()) for a in root_config.APPROACH_ORDER}
+        q_pcu = {a: float(obs.estimated_pcu_by_approach[a]) for a in root_config.APPROACH_ORDER}
         max_wait = max(waits.values()) if waits else 0.0
         w_target = float(self.timing.w_target_sec)
         w_exceeded = max_wait > w_target
         most_wait_app = max(
             root_config.APPROACH_ORDER,
-            key=lambda a: (waits[a], q_counts[a]),
+            key=lambda a: (waits[a], q_pcu[a], t_clear[a]),
         )
 
         if not legal_indices or not self.enable_edf:
@@ -124,7 +125,7 @@ class HeuristicEDFScheduler:
                 sw = intergreen if phase_int != int(obs.signal_state.phase_idx) else 0.0
                 min_g, max_g, gap_out, _ = self.timing.green_mode_specs[a_idx % len(self.timing.green_mode_specs)]
                 exp_g = min(float(max_g), max(float(min_g), float(math.ceil(t_clear[app_str])))) if gap_out else float(max_g)
-                rem = sorted((o for o in occ if o != app_str), key=lambda o: (waits[o], q_counts[o]), reverse=True)
+                rem = sorted((o for o in occ if o != app_str), key=lambda o: (waits[o], q_pcu[o], t_clear[o]), reverse=True)
                 t_sim = sw + exp_g
                 ok = True
                 for opp in rem:

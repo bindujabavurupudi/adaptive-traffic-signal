@@ -1,0 +1,702 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2026-12-30T15:54:33Z",
+  "protocol": {
+    "train_episodes_per_model": 120,
+    "train_sim_duration_sec": 360.0,
+    "eval_sim_duration_sec": 360.0,
+    "eval_warmup_sec": 60.0,
+    "scenarios": [
+      "S1_2W_SURGE",
+      "S2_BALANCED",
+      "S3_FREIGHT",
+      "S4_REGIME_SHIFT",
+      "S5_OVERLOAD_STRESS"
+    ],
+    "eval_seeds": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "dimensions_reference": {
+    "road_dimensions": {
+      "lane_width_m": 3.5,
+      "lanes_per_approach": 2,
+      "approach_width_m": 7.0,
+      "total_corridor_width_m": 14.0,
+      "intersection_box_m": 14.0,
+      "crosswalk_width_m": 3.0,
+      "seepage_box_depth_m": 3.0,
+      "seepage_box_area_m2": 21.0
+    },
+    "vehicle_specs": {
+      "bike": {
+        "display_name": "Two-Wheeler (Motorbike/Scooter)",
+        "length_m": 2.0,
+        "width_m": 0.75,
+        "footprint_m2": 1.5,
+        "min_gap_m": 0.8,
+        "occupied_length_m": 2.8,
+        "pcu_weight": 0.4,
+        "seepage_capable": true,
+        "heavy_blockage": false
+      },
+      "rickshaw": {
+        "display_name": "Three-Wheeler (Auto-Rickshaw)",
+        "length_m": 2.6,
+        "width_m": 1.35,
+        "footprint_m2": 3.51,
+        "min_gap_m": 1.0,
+        "occupied_length_m": 3.6,
+        "pcu_weight": 0.8,
+        "seepage_capable": true,
+        "heavy_blockage": false
+      },
+      "car": {
+        "display_name": "Passenger Car",
+        "length_m": 4.4,
+        "width_m": 1.8,
+        "footprint_m2": 7.92,
+        "min_gap_m": 1.8,
+        "occupied_length_m": 6.2,
+        "pcu_weight": 1.0,
+        "seepage_capable": false,
+        "heavy_blockage": false
+      },
+      "bus": {
+        "display_name": "Urban Transit Bus",
+        "length_m": 10.5,
+        "width_m": 2.45,
+        "footprint_m2": 25.73,
+        "min_gap_m": 2.2,
+        "occupied_length_m": 12.7,
+        "pcu_weight": 2.2,
+        "seepage_capable": false,
+        "heavy_blockage": true
+      },
+      "truck": {
+        "display_name": "Heavy Commercial Truck",
+        "length_m": 8.5,
+        "width_m": 2.45,
+        "footprint_m2": 20.83,
+        "min_gap_m": 2.2,
+        "occupied_length_m": 10.7,
+        "pcu_weight": 2.5,
+        "seepage_capable": false,
+        "heavy_blockage": true
+      }
+    }
+  },
+  "models": [
+    {
+      "version_id": "v1_fixed_timer",
+      "controller_id": "FIXED",
+      "role": "base_non_adaptive",
+      "algorithm_family": "Fixed-Time Cycle (11s/leg)",
+      "capabilities": {
+        "size_and_class_control": false,
+        "starvation_control": false,
+        "policy_switching": false,
+        "explainability": false
+      },
+      "training": {
+        "trainable": false,
+        "episodes": 0,
+        "scenarios": [
+          "S1_2W_SURGE",
+          "S2_BALANCED",
+          "S3_FREIGHT",
+          "S4_REGIME_SHIFT",
+          "S5_OVERLOAD_STRESS"
+        ],
+        "duration_sec": 0.0,
+        "mean_final_td_error": 0.0
+      },
+      "artifacts": {
+        "weights_path": "C:\\Users\\bindu\\OneDrive\\Desktop\\final year project\\adaptive-traffic-signal\\artifacts\\benchmarks\\weights\\v1_fixed_timer.pkl",
+        "weights_sha256": "19ee85b98ec30b8fa1c39f057132cc45342b5a7f980f8c33618a4dfdcf8bf5be",
+        "weights_bytes": 114
+      },
+      "metrics": {
+        "episodes_evaluated": 25,
+        "pcu_weighted_delay_sec": 47.7159,
+        "mean_delay_uncensored_sec": 45.2472,
+        "throughput_pcu_per_sec": 0.4114,
+        "throughput_veh_per_sec": 0.4061,
+        "w_95_sec": 93.14,
+        "w_max_sec": 213.0,
+        "starved_vehicles_mean": 32.68,
+        "starved_vehicle_share": 0.2117,
+        "wasted_green_ratio": 0.2068,
+        "edf_interventions_mean": 0.0,
+        "shield_blocks_total": 0,
+        "by_scenario": {
+          "S1_2W_SURGE": {
+            "pcu_weighted_delay_sec": 28.113,
+            "mean_delay_uncensored_sec": 26.605,
+            "throughput_pcu_per_sec": 0.3945,
+            "w_max_sec": 83.0,
+            "starved_vehicles_count": 1.6
+          },
+          "S2_BALANCED": {
+            "pcu_weighted_delay_sec": 37.861,
+            "mean_delay_uncensored_sec": 34.924,
+            "throughput_pcu_per_sec": 0.4687,
+            "w_max_sec": 134.0,
+            "starved_vehicles_count": 17.8
+          },
+          "S3_FREIGHT": {
+            "pcu_weighted_delay_sec": 47.995,
+            "mean_delay_uncensored_sec": 45.557,
+            "throughput_pcu_per_sec": 0.3973,
+            "w_max_sec": 181.0,
+            "starved_vehicles_count": 26.4
+          },
+          "S4_REGIME_SHIFT": {
+            "pcu_weighted_delay_sec": 31.517,
+            "mean_delay_uncensored_sec": 28.839,
+            "throughput_pcu_per_sec": 0.3879,
+            "w_max_sec": 88.0,
+            "starved_vehicles_count": 5.2
+          },
+          "S5_OVERLOAD_STRESS": {
+            "pcu_weighted_delay_sec": 93.093,
+            "mean_delay_uncensored_sec": 90.311,
+            "throughput_pcu_per_sec": 0.4084,
+            "w_max_sec": 213.0,
+            "starved_vehicles_count": 112.4
+          }
+        }
+      },
+      "improvements_noted": [
+        "Base timer ignores vehicle size/class and starvation queues; establishes baseline delay & starved share.",
+        "Actionable improvement needed: enable EDF starvation shield to bound tail waiting time.",
+        "Actionable improvement needed: tighten adaptive early gap-out thresholds to cut wasted green."
+      ]
+    },
+    {
+      "version_id": "v2_webster",
+      "controller_id": "WEBSTER",
+      "role": "base_classical_pcu",
+      "algorithm_family": "Webster PCU-Split Fixed Cycle (6-16s)",
+      "capabilities": {
+        "size_and_class_control": true,
+        "starvation_control": false,
+        "policy_switching": false,
+        "explainability": false
+      },
+      "training": {
+        "trainable": false,
+        "episodes": 0,
+        "scenarios": [
+          "S1_2W_SURGE",
+          "S2_BALANCED",
+          "S3_FREIGHT",
+          "S4_REGIME_SHIFT",
+          "S5_OVERLOAD_STRESS"
+        ],
+        "duration_sec": 0.0,
+        "mean_final_td_error": 0.0
+      },
+      "artifacts": {
+        "weights_path": "C:\\Users\\bindu\\OneDrive\\Desktop\\final year project\\adaptive-traffic-signal\\artifacts\\benchmarks\\weights\\v2_webster.pkl",
+        "weights_sha256": "5eb20d588b69db657c9b554611102f85be80395bc19d861be9fc6f509c34032f",
+        "weights_bytes": 64
+      },
+      "metrics": {
+        "episodes_evaluated": 25,
+        "pcu_weighted_delay_sec": 39.6707,
+        "mean_delay_uncensored_sec": 38.2775,
+        "throughput_pcu_per_sec": 0.4616,
+        "throughput_veh_per_sec": 0.4353,
+        "w_95_sec": 78.246,
+        "w_max_sec": 197.0,
+        "starved_vehicles_mean": 27.48,
+        "starved_vehicle_share": 0.1765,
+        "wasted_green_ratio": 0.2606,
+        "edf_interventions_mean": 0.0,
+        "shield_blocks_total": 0,
+        "by_scenario": {
+          "S1_2W_SURGE": {
+            "pcu_weighted_delay_sec": 27.965,
+            "mean_delay_uncensored_sec": 26.414,
+            "throughput_pcu_per_sec": 0.4036,
+            "w_max_sec": 74.0,
+            "starved_vehicles_count": 1.2
+          },
+          "S2_BALANCED": {
+            "pcu_weighted_delay_sec": 35.435,
+            "mean_delay_uncensored_sec": 33.629,
+            "throughput_pcu_per_sec": 0.4746,
+            "w_max_sec": 90.0,
+            "starved_vehicles_count": 19.8
+          },
+          "S3_FREIGHT": {
+            "pcu_weighted_delay_sec": 38.125,
+            "mean_delay_uncensored_sec": 36.734,
+            "throughput_pcu_per_sec": 0.4459,
+            "w_max_sec": 111.0,
+            "starved_vehicles_count": 20.0
+          },
+          "S4_REGIME_SHIFT": {
+            "pcu_weighted_delay_sec": 31.184,
+            "mean_delay_uncensored_sec": 30.826,
+            "throughput_pcu_per_sec": 0.4163,
+            "w_max_sec": 89.0,
+            "starved_vehicles_count": 14.4
+          },
+          "S5_OVERLOAD_STRESS": {
+            "pcu_weighted_delay_sec": 65.645,
+            "mean_delay_uncensored_sec": 63.785,
+            "throughput_pcu_per_sec": 0.5679,
+            "w_max_sec": 197.0,
+            "starved_vehicles_count": 82.0
+          }
+        }
+      },
+      "improvements_noted": [
+        "Uses static scenario PCU arrival demand and heavy-vehicle lag for cycle splits, but lacks real-time queue adaptation.",
+        "vs Base (v1_fixed_timer): PCU delay delta = -8.05s (-16.9%), starved share delta = -0.0352, peak wait = 197.0s vs 213.0s.",
+        "vs Previous (v1_fixed_timer): PCU delay delta = -8.05s, mean starved vehicles delta = -5.20.",
+        "Actionable improvement needed: enable EDF starvation shield to bound tail waiting time.",
+        "Actionable improvement needed: tighten adaptive early gap-out thresholds to cut wasted green."
+      ]
+    },
+    {
+      "version_id": "v3_tabular_pcu",
+      "controller_id": "TABULAR_E0",
+      "role": "base_rl_pcu",
+      "algorithm_family": "Tabular SMDP Q-Learning (PCU + Wait Bins + EDF)",
+      "capabilities": {
+        "size_and_class_control": true,
+        "starvation_control": true,
+        "policy_switching": true,
+        "explainability": false
+      },
+      "training": {
+        "trainable": true,
+        "episodes": 120,
+        "scenarios": [
+          "S1_2W_SURGE",
+          "S2_BALANCED",
+          "S3_FREIGHT",
+          "S4_REGIME_SHIFT",
+          "S5_OVERLOAD_STRESS"
+        ],
+        "duration_sec": 2.222,
+        "mean_final_td_error": 100.0283
+      },
+      "artifacts": {
+        "weights_path": "C:\\Users\\bindu\\OneDrive\\Desktop\\final year project\\adaptive-traffic-signal\\artifacts\\benchmarks\\weights\\v3_tabular_pcu.pkl",
+        "weights_sha256": "23f42896e7136e55c6a8129dda745b45fa8343705a5d85a8f349d3d64c403b3d",
+        "weights_bytes": 1070348
+      },
+      "metrics": {
+        "episodes_evaluated": 25,
+        "pcu_weighted_delay_sec": 33.4814,
+        "mean_delay_uncensored_sec": 31.9859,
+        "throughput_pcu_per_sec": 0.4766,
+        "throughput_veh_per_sec": 0.4473,
+        "w_95_sec": 62.082,
+        "w_max_sec": 160.0,
+        "starved_vehicles_mean": 17.76,
+        "starved_vehicle_share": 0.1068,
+        "wasted_green_ratio": 0.0531,
+        "edf_interventions_mean": 0.48,
+        "shield_blocks_total": 0,
+        "by_scenario": {
+          "S1_2W_SURGE": {
+            "pcu_weighted_delay_sec": 21.51,
+            "mean_delay_uncensored_sec": 20.605,
+            "throughput_pcu_per_sec": 0.4073,
+            "w_max_sec": 62.0,
+            "starved_vehicles_count": 0.2
+          },
+          "S2_BALANCED": {
+            "pcu_weighted_delay_sec": 28.549,
+            "mean_delay_uncensored_sec": 26.674,
+            "throughput_pcu_per_sec": 0.4953,
+            "w_max_sec": 79.0,
+            "starved_vehicles_count": 2.2
+          },
+          "S3_FREIGHT": {
+            "pcu_weighted_delay_sec": 29.336,
+            "mean_delay_uncensored_sec": 28.813,
+            "throughput_pcu_per_sec": 0.466,
+            "w_max_sec": 75.0,
+            "starved_vehicles_count": 3.2
+          },
+          "S4_REGIME_SHIFT": {
+            "pcu_weighted_delay_sec": 24.156,
+            "mean_delay_uncensored_sec": 22.422,
+            "throughput_pcu_per_sec": 0.4294,
+            "w_max_sec": 68.0,
+            "starved_vehicles_count": 1.2
+          },
+          "S5_OVERLOAD_STRESS": {
+            "pcu_weighted_delay_sec": 63.857,
+            "mean_delay_uncensored_sec": 61.415,
+            "throughput_pcu_per_sec": 0.5847,
+            "w_max_sec": 160.0,
+            "starved_vehicles_count": 82.0
+          }
+        }
+      },
+      "improvements_noted": [
+        "Base RL policy using discretized queue PCU bins and EDF starvation mask without explicit seepage clearance dynamics.",
+        "vs Base (v1_fixed_timer): PCU delay delta = -14.23s (-29.8%), starved share delta = -0.1049, peak wait = 160.0s vs 213.0s.",
+        "vs Previous (v2_webster): PCU delay delta = -6.19s, mean starved vehicles delta = -9.72."
+      ]
+    },
+    {
+      "version_id": "v4_frap_unmasked",
+      "controller_id": "PAIRWISE_FRAP_UNMASKED",
+      "role": "ablation_no_starvation_mask",
+      "algorithm_family": "Pairwise-FRAP Multi-Objective SMDP (No EDF Mask)",
+      "capabilities": {
+        "size_and_class_control": true,
+        "starvation_control": false,
+        "policy_switching": true,
+        "explainability": true
+      },
+      "training": {
+        "trainable": true,
+        "episodes": 120,
+        "scenarios": [
+          "S1_2W_SURGE",
+          "S2_BALANCED",
+          "S3_FREIGHT",
+          "S4_REGIME_SHIFT",
+          "S5_OVERLOAD_STRESS"
+        ],
+        "duration_sec": 2.989,
+        "mean_final_td_error": 345.2344
+      },
+      "artifacts": {
+        "weights_path": "C:\\Users\\bindu\\OneDrive\\Desktop\\final year project\\adaptive-traffic-signal\\artifacts\\benchmarks\\weights\\v4_frap_unmasked.pkl",
+        "weights_sha256": "2dd99588490cbc89539d9ba93c5dc8acde7ba0aa851efcd55c43788d23bfbf57",
+        "weights_bytes": 130931,
+        "edge_json_path": "C:\\Users\\bindu\\OneDrive\\Desktop\\final year project\\adaptive-traffic-signal\\artifacts\\benchmarks\\weights\\v4_frap_unmasked_edge.json",
+        "edge_json_sha256": "852b26649da18ce32d4e42a16e726b6fe59449837a9b69f1b273e43e5d69c4d2"
+      },
+      "metrics": {
+        "episodes_evaluated": 25,
+        "pcu_weighted_delay_sec": 50.2874,
+        "mean_delay_uncensored_sec": 48.7217,
+        "throughput_pcu_per_sec": 0.3864,
+        "throughput_veh_per_sec": 0.3809,
+        "w_95_sec": 152.972,
+        "w_max_sec": 299.0,
+        "starved_vehicles_mean": 29.04,
+        "starved_vehicle_share": 0.1895,
+        "wasted_green_ratio": 0.1489,
+        "edf_interventions_mean": 0.0,
+        "shield_blocks_total": 0,
+        "by_scenario": {
+          "S1_2W_SURGE": {
+            "pcu_weighted_delay_sec": 25.13,
+            "mean_delay_uncensored_sec": 24.194,
+            "throughput_pcu_per_sec": 0.3969,
+            "w_max_sec": 79.0,
+            "starved_vehicles_count": 2.6
+          },
+          "S2_BALANCED": {
+            "pcu_weighted_delay_sec": 48.699,
+            "mean_delay_uncensored_sec": 47.429,
+            "throughput_pcu_per_sec": 0.3961,
+            "w_max_sec": 298.0,
+            "starved_vehicles_count": 33.4
+          },
+          "S3_FREIGHT": {
+            "pcu_weighted_delay_sec": 61.412,
+            "mean_delay_uncensored_sec": 57.923,
+            "throughput_pcu_per_sec": 0.3468,
+            "w_max_sec": 294.0,
+            "starved_vehicles_count": 27.2
+          },
+          "S4_REGIME_SHIFT": {
+            "pcu_weighted_delay_sec": 30.96,
+            "mean_delay_uncensored_sec": 28.018,
+            "throughput_pcu_per_sec": 0.3913,
+            "w_max_sec": 189.0,
+            "starved_vehicles_count": 9.2
+          },
+          "S5_OVERLOAD_STRESS": {
+            "pcu_weighted_delay_sec": 85.236,
+            "mean_delay_uncensored_sec": 86.045,
+            "throughput_pcu_per_sec": 0.4011,
+            "w_max_sec": 299.0,
+            "starved_vehicles_count": 72.8
+          }
+        }
+      },
+      "improvements_noted": [
+        "Adds class seepage clearance & Pairwise-FRAP C-GPI policy switching, isolating why EDF starvation control is required.",
+        "vs Base (v1_fixed_timer): PCU delay delta = +2.57s (+5.4%), starved share delta = -0.0222, peak wait = 299.0s vs 213.0s.",
+        "vs Previous (v3_tabular_pcu): PCU delay delta = +16.81s, mean starved vehicles delta = +11.28.",
+        "Actionable improvement needed: enable EDF starvation shield to bound tail waiting time."
+      ],
+      "policy_switching_S3_FREIGHT": {
+        "balanced": {
+          "pcu_weighted_delay_sec": 47.964,
+          "delay_commuter_2w": 31.465,
+          "delay_bus": 44.319,
+          "delay_truck": 56.79
+        },
+        "commuter_priority": {
+          "pcu_weighted_delay_sec": 51.35,
+          "delay_commuter_2w": 49.241,
+          "delay_bus": 56.873,
+          "delay_truck": 51.604
+        },
+        "freight_priority": {
+          "pcu_weighted_delay_sec": 47.813,
+          "delay_commuter_2w": 44.975,
+          "delay_bus": 57.06,
+          "delay_truck": 45.876
+        },
+        "heavy_freight_priority": {
+          "pcu_weighted_delay_sec": 43.657,
+          "delay_commuter_2w": 43.426,
+          "delay_bus": 42.086,
+          "delay_truck": 45.428
+        }
+      },
+      "explainability_sample": {
+        "chosen_action_idx": 1,
+        "runner_up_action_idx": 9,
+        "value_margin": 12.2493,
+        "simplex_distance_to_flip": 0.3152,
+        "head_contributions": {
+          "commuter": -1.7672,
+          "fairness": -1.7624,
+          "freight": 15.7789
+        },
+        "conditional_clear_sec_p10_p50_p90": [
+          10.97,
+          12.34,
+          14.17
+        ]
+      }
+    },
+    {
+      "version_id": "v5_frap_morl_edf",
+      "controller_id": "PAIRWISE_FRAP_MORL",
+      "role": "primary_proposed_model",
+      "algorithm_family": "Pairwise-FRAP Multi-Objective SMDP + C-GPI + EDF + Counterfactual XAI",
+      "capabilities": {
+        "size_and_class_control": true,
+        "starvation_control": true,
+        "policy_switching": true,
+        "explainability": true
+      },
+      "training": {
+        "trainable": true,
+        "episodes": 120,
+        "scenarios": [
+          "S1_2W_SURGE",
+          "S2_BALANCED",
+          "S3_FREIGHT",
+          "S4_REGIME_SHIFT",
+          "S5_OVERLOAD_STRESS"
+        ],
+        "duration_sec": 2.69,
+        "mean_final_td_error": 52.4333
+      },
+      "artifacts": {
+        "weights_path": "C:\\Users\\bindu\\OneDrive\\Desktop\\final year project\\adaptive-traffic-signal\\artifacts\\benchmarks\\weights\\v5_frap_morl_edf.pkl",
+        "weights_sha256": "14ab5ec4061f37b6d8a6e813da2d8c07a672ddd57de3c760d6948819a548112c",
+        "weights_bytes": 140669,
+        "edge_json_path": "C:\\Users\\bindu\\OneDrive\\Desktop\\final year project\\adaptive-traffic-signal\\artifacts\\benchmarks\\weights\\v5_frap_morl_edf_edge.json",
+        "edge_json_sha256": "e1b55b1525051cc34a920de44ae4b761a6722c3b620155f035c5299a2d78137e"
+      },
+      "metrics": {
+        "episodes_evaluated": 25,
+        "pcu_weighted_delay_sec": 32.4498,
+        "mean_delay_uncensored_sec": 31.301,
+        "throughput_pcu_per_sec": 0.4752,
+        "throughput_veh_per_sec": 0.4479,
+        "w_95_sec": 64.216,
+        "w_max_sec": 169.0,
+        "starved_vehicles_mean": 18.72,
+        "starved_vehicle_share": 0.1126,
+        "wasted_green_ratio": 0.0673,
+        "edf_interventions_mean": 10.24,
+        "shield_blocks_total": 0,
+        "by_scenario": {
+          "S1_2W_SURGE": {
+            "pcu_weighted_delay_sec": 19.051,
+            "mean_delay_uncensored_sec": 19.096,
+            "throughput_pcu_per_sec": 0.4139,
+            "w_max_sec": 63.0,
+            "starved_vehicles_count": 0.6
+          },
+          "S2_BALANCED": {
+            "pcu_weighted_delay_sec": 26.227,
+            "mean_delay_uncensored_sec": 25.369,
+            "throughput_pcu_per_sec": 0.5005,
+            "w_max_sec": 64.0,
+            "starved_vehicles_count": 1.4
+          },
+          "S3_FREIGHT": {
+            "pcu_weighted_delay_sec": 28.735,
+            "mean_delay_uncensored_sec": 27.365,
+            "throughput_pcu_per_sec": 0.4629,
+            "w_max_sec": 75.0,
+            "starved_vehicles_count": 3.6
+          },
+          "S4_REGIME_SHIFT": {
+            "pcu_weighted_delay_sec": 23.526,
+            "mean_delay_uncensored_sec": 22.112,
+            "throughput_pcu_per_sec": 0.4209,
+            "w_max_sec": 71.0,
+            "starved_vehicles_count": 1.8
+          },
+          "S5_OVERLOAD_STRESS": {
+            "pcu_weighted_delay_sec": 64.71,
+            "mean_delay_uncensored_sec": 62.562,
+            "throughput_pcu_per_sec": 0.5777,
+            "w_max_sec": 169.0,
+            "starved_vehicles_count": 86.2
+          }
+        }
+      },
+      "improvements_noted": [
+        "Full proposed controller integrating size/class seepage clearance, EDF starvation shield, zero-retraining policy switching, and explainability.",
+        "vs Base (v1_fixed_timer): PCU delay delta = -15.27s (-32.0%), starved share delta = -0.0991, peak wait = 169.0s vs 213.0s.",
+        "vs Previous (v4_frap_unmasked): PCU delay delta = -17.84s, mean starved vehicles delta = -10.32."
+      ],
+      "policy_switching_S3_FREIGHT": {
+        "balanced": {
+          "pcu_weighted_delay_sec": 26.608,
+          "delay_commuter_2w": 23.043,
+          "delay_bus": 28.271,
+          "delay_truck": 29.202
+        },
+        "commuter_priority": {
+          "pcu_weighted_delay_sec": 27.713,
+          "delay_commuter_2w": 23.658,
+          "delay_bus": 30.129,
+          "delay_truck": 29.312
+        },
+        "freight_priority": {
+          "pcu_weighted_delay_sec": 26.594,
+          "delay_commuter_2w": 24.382,
+          "delay_bus": 27.407,
+          "delay_truck": 29.06
+        },
+        "heavy_freight_priority": {
+          "pcu_weighted_delay_sec": 30.726,
+          "delay_commuter_2w": 25.561,
+          "delay_bus": 33.655,
+          "delay_truck": 33.74
+        }
+      },
+      "explainability_sample": {
+        "chosen_action_idx": 5,
+        "runner_up_action_idx": 4,
+        "value_margin": 11.4329,
+        "simplex_distance_to_flip": null,
+        "head_contributions": {
+          "commuter": 1.42,
+          "fairness": 2.5605,
+          "freight": 7.4524
+        },
+        "conditional_clear_sec_p10_p50_p90": [
+          10.68,
+          12.2,
+          13.74
+        ]
+      }
+    },
+    {
+      "version_id": "v6_dqn_pcu",
+      "controller_id": "DQN_E2",
+      "role": "neural_continuous_baseline",
+      "algorithm_family": "Continuous 44-D Size/Class DQN + EDF Mask",
+      "capabilities": {
+        "size_and_class_control": true,
+        "starvation_control": true,
+        "policy_switching": false,
+        "explainability": false
+      },
+      "training": {
+        "trainable": true,
+        "episodes": 120,
+        "scenarios": [
+          "S1_2W_SURGE",
+          "S2_BALANCED",
+          "S3_FREIGHT",
+          "S4_REGIME_SHIFT",
+          "S5_OVERLOAD_STRESS"
+        ],
+        "duration_sec": 3.831,
+        "mean_final_td_error": 18.0406
+      },
+      "artifacts": {
+        "weights_path": "C:\\Users\\bindu\\OneDrive\\Desktop\\final year project\\adaptive-traffic-signal\\artifacts\\benchmarks\\weights\\v6_dqn_pcu.pkl",
+        "weights_sha256": "d011bbda4f8db5b784abc90eb2a3de213431d9e2101817b965534dbc24f9e73a",
+        "weights_bytes": 3362292
+      },
+      "metrics": {
+        "episodes_evaluated": 25,
+        "pcu_weighted_delay_sec": 31.7946,
+        "mean_delay_uncensored_sec": 30.6402,
+        "throughput_pcu_per_sec": 0.4796,
+        "throughput_veh_per_sec": 0.4535,
+        "w_95_sec": 62.01,
+        "w_max_sec": 144.0,
+        "starved_vehicles_mean": 17.56,
+        "starved_vehicle_share": 0.1064,
+        "wasted_green_ratio": 0.0568,
+        "edf_interventions_mean": 6.36,
+        "shield_blocks_total": 0,
+        "by_scenario": {
+          "S1_2W_SURGE": {
+            "pcu_weighted_delay_sec": 19.153,
+            "mean_delay_uncensored_sec": 18.676,
+            "throughput_pcu_per_sec": 0.4103,
+            "w_max_sec": 59.0,
+            "starved_vehicles_count": 0.0
+          },
+          "S2_BALANCED": {
+            "pcu_weighted_delay_sec": 25.201,
+            "mean_delay_uncensored_sec": 24.258,
+            "throughput_pcu_per_sec": 0.5065,
+            "w_max_sec": 64.0,
+            "starved_vehicles_count": 0.4
+          },
+          "S3_FREIGHT": {
+            "pcu_weighted_delay_sec": 29.269,
+            "mean_delay_uncensored_sec": 28.383,
+            "throughput_pcu_per_sec": 0.4721,
+            "w_max_sec": 81.0,
+            "starved_vehicles_count": 4.2
+          },
+          "S4_REGIME_SHIFT": {
+            "pcu_weighted_delay_sec": 21.673,
+            "mean_delay_uncensored_sec": 20.472,
+            "throughput_pcu_per_sec": 0.4348,
+            "w_max_sec": 68.0,
+            "starved_vehicles_count": 1.0
+          },
+          "S5_OVERLOAD_STRESS": {
+            "pcu_weighted_delay_sec": 63.678,
+            "mean_delay_uncensored_sec": 61.412,
+            "throughput_pcu_per_sec": 0.5745,
+            "w_max_sec": 144.0,
+            "starved_vehicles_count": 82.2
+          }
+        }
+      },
+      "improvements_noted": [
+        "Neural function-approximation alternative operating on 44-D class/PCU/clearance features for single-profile efficiency.",
+        "vs Base (v1_fixed_timer): PCU delay delta = -15.92s (-33.4%), starved share delta = -0.1053, peak wait = 144.0s vs 213.0s.",
+        "vs Previous (v5_frap_morl_edf): PCU delay delta = -0.66s, mean starved vehicles delta = -1.16."
+      ]
+    }
+  ]
+}
