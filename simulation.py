@@ -352,67 +352,67 @@ def _load_font(pygame_mod: Any, preferred: str, size: int, bold: bool = False) -
         return pygame_mod.font.Font(None, size + 2)
 
 
-# Verified pixel landmarks of 1400x922 urban intersection `images/mod_int.png` (LHD 4-leg lanes)
+# Verified pixel landmarks of 1400x922 `images/mod_int.png` (all lanes strictly inside white lines)
 APPROACH_GEOMETRY: Dict[str, Dict[str, Any]] = {
     "North": {
         "dir": "down",
         "axis": "y",
         "sign": 1.0,
-        "stop_pos": 223.0,
-        "s_enter": 111.0,
-        "box_edge": 334.0,
-        "entry_s": -260.0,
-        "exit_s": 800.0,
-        "lane_centers": (734.0, 725.0, 695.0),
-        "box_s": (80.0, 41.0),
-        "box_lat": (690.0, 712.0, 733.0),
-        "left":  {"out_dir": "right", "exit_edge": 748.0, "out_lanes": (358.0, 367.0, 398.0)},
-        "right": {"out_dir": "left",  "exit_edge": 595.0, "out_lanes": (486.0, 476.0, 444.0)},
+        "stop_pos": 240.0,
+        "s_enter": 95.0,
+        "box_edge": 335.0,
+        "entry_s": -290.0,
+        "exit_s": 1020.0,
+        "lane_centers": (744.0, 735.0, 708.0),
+        "box_s": (88.0, 42.0),
+        "box_lat": (704.0, 724.0, 744.0),
+        "left":  {"out_dir": "right", "exit_edge": 790.0, "out_lanes": (377.0, 383.0, 409.0)},
+        "right": {"out_dir": "left",  "exit_edge": 590.0, "out_lanes": (483.0, 477.0, 451.0)},
     },
     "East": {
         "dir": "left",
         "axis": "x",
         "sign": -1.0,
-        "stop_pos": 856.0,
-        "s_enter": 108.0,
-        "box_edge": 748.0,
-        "entry_s": -620.0,
-        "exit_s": 960.0,
-        "lane_centers": (486.0, 476.0, 444.0),
-        "box_s": (80.0, 41.0),
-        "box_lat": (440.0, 462.0, 484.0),
-        "left":  {"out_dir": "down", "exit_edge": 510.0, "out_lanes": (734.0, 725.0, 695.0)},
-        "right": {"out_dir": "up",   "exit_edge": 334.0, "out_lanes": (615.0, 620.0, 649.0)},
+        "stop_pos": 885.0,
+        "s_enter": 95.0,
+        "box_edge": 790.0,
+        "entry_s": -570.0,
+        "exit_s": 1020.0,
+        "lane_centers": (483.0, 477.0, 451.0),
+        "box_s": (88.0, 42.0),
+        "box_lat": (446.0, 465.0, 484.0),
+        "left":  {"out_dir": "down", "exit_edge": 530.0, "out_lanes": (744.0, 735.0, 708.0)},
+        "right": {"out_dir": "up",   "exit_edge": 335.0, "out_lanes": (635.0, 641.0, 667.0)},
     },
     "South": {
         "dir": "up",
         "axis": "y",
         "sign": -1.0,
-        "stop_pos": 621.0,
-        "s_enter": 111.0,
-        "box_edge": 510.0,
-        "entry_s": -340.0,
-        "exit_s": 720.0,
-        "lane_centers": (615.0, 620.0, 649.0),
-        "box_s": (80.0, 41.0),
-        "box_lat": (609.0, 631.0, 652.0),
-        "left":  {"out_dir": "left",  "exit_edge": 595.0, "out_lanes": (486.0, 476.0, 444.0)},
-        "right": {"out_dir": "right", "exit_edge": 748.0, "out_lanes": (358.0, 367.0, 398.0)},
+        "stop_pos": 625.0,
+        "s_enter": 95.0,
+        "box_edge": 530.0,
+        "entry_s": -320.0,
+        "exit_s": 1020.0,
+        "lane_centers": (632.0, 641.0, 667.0),
+        "box_s": (88.0, 42.0),
+        "box_lat": (632.0, 651.0, 670.0),
+        "left":  {"out_dir": "left",  "exit_edge": 590.0, "out_lanes": (483.0, 477.0, 451.0)},
+        "right": {"out_dir": "right", "exit_edge": 790.0, "out_lanes": (377.0, 383.0, 409.0)},
     },
     "West": {
         "dir": "right",
         "axis": "x",
         "sign": 1.0,
-        "stop_pos": 486.0,
-        "s_enter": 109.0,
-        "box_edge": 595.0,
-        "entry_s": -530.0,
-        "exit_s": 990.0,
-        "lane_centers": (358.0, 367.0, 398.0),
-        "box_s": (80.0, 41.0),
-        "box_lat": (358.0, 380.0, 401.0),
-        "left":  {"out_dir": "up",   "exit_edge": 334.0, "out_lanes": (615.0, 620.0, 649.0)},
-        "right": {"out_dir": "down", "exit_edge": 510.0, "out_lanes": (734.0, 725.0, 695.0)},
+        "stop_pos": 495.0,
+        "s_enter": 95.0,
+        "box_edge": 590.0,
+        "entry_s": -550.0,
+        "exit_s": 1020.0,
+        "lane_centers": (377.0, 383.0, 409.0),
+        "box_s": (88.0, 42.0),
+        "box_lat": (376.0, 395.0, 414.0),
+        "left":  {"out_dir": "up",   "exit_edge": 335.0, "out_lanes": (635.0, 641.0, 667.0)},
+        "right": {"out_dir": "down", "exit_edge": 530.0, "out_lanes": (744.0, 735.0, 708.0)},
     },
 }
 
@@ -1097,8 +1097,8 @@ class SimulationApp:
         self.C_ACCENT_PURPLE = (142, 68, 173)
         self.C_ACCENT_CYAN = (22, 160, 133)
 
-        self.signal_coords = [(779, 162), (787, 537), (535, 537), (535, 162)]
-        self.signal_timer_coords = [(777, 134), (785, 509), (533, 509), (533, 134)]
+        self.signal_coords = [(810, 235), (810, 560), (530, 560), (530, 235)]
+        self.signal_timer_coords = [(810, 205), (810, 530), (530, 530), (530, 205)]
         self.init_buttons()
 
     def init_buttons(self) -> None:
@@ -1155,28 +1155,25 @@ class SimulationApp:
         return (46, 204, 113, 150)
 
     def render_bike_boxes_and_auroras(self, tel: Dict[str, Any]) -> None:
-        """Draws crisp hollow orange stop-line 2W seepage boxes inside incoming asphalt lanes."""
+        """Draws translucent stop-line 2W reservoirs strictly inside asphalt lanes and crosswalks."""
         pygame = self.pygame
         s = self.fx_surface
         s.fill((0, 0, 0, 0))
 
         boxes = [
-            ("West",  (486, 353, 82, 61)),
-            ("East",  (774, 427, 82, 63)),
-            ("North", (677, 223, 57, 82)),
-            ("South", (609, 539, 56, 82)),
+            ("West",  (495, 368, 92, 56), (585, 368, 5, 56)),
+            ("East",  (793, 436, 92, 56), (790, 436, 5, 56)),
+            ("North", (695, 241, 56, 92), (695, 330, 56, 5)),
+            ("South", (624, 531, 56, 92), (624, 528, 56, 5)),
         ]
+        pulse = int(28 + 16 * math.sin(self.anim_time * 3.0))
         wait_by_app = tel.get("wait_by_approach", {})
-        w_red = (2.0 * STARVATION_WAIT_THRESHOLD) / 3.0
 
-        for app, box_rect in boxes:
+        for app, box_rect, aurora_rect in boxes:
+            pygame.draw.rect(s, (46, 204, 113, pulse), box_rect, border_radius=4)
+            pygame.draw.rect(s, (46, 204, 113, 170), box_rect, 2, border_radius=4)
             w_app = wait_by_app.get(app, 0.0)
-            if w_app >= w_red:
-                pulse = int(185 + 70 * abs(math.sin(self.anim_time * 5.0)))
-                border_col = (231, 76, 60, pulse)
-            else:
-                border_col = (235, 145, 25, 230)
-            pygame.draw.rect(s, border_col, box_rect, 2, border_radius=2)
+            pygame.draw.rect(s, self._wait_aurora_color(w_app), aurora_rect, border_radius=2)
 
         self.sim_surface.blit(s, (0, 0))
 
@@ -1261,10 +1258,6 @@ class SimulationApp:
             sc = self.signal_coords[idx]
             is_active = (idx == env.current_phase) and (not is_all_red)
             tag = app[0]
-
-            # Single clean metallic pole beneath each live signal head
-            self.pygame.draw.rect(self.sim_surface, (185, 190, 200), (sc[0] + 14, sc[1] + 87, 4, 28))
-            self.pygame.draw.rect(self.sim_surface, (45, 48, 56), (sc[0] + 14, sc[1] + 87, 4, 28), 1)
 
             if is_active:
                 if env.is_yellow == 1:

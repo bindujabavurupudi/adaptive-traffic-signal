@@ -7,17 +7,6 @@ while maintaining full compatibility with existing root modules (`config`, `rl_s
 `rl_agent`, `headless_runner`, `simulation`, and `reproduce`).
 """
 
-from seepagerl.config.dimensions import (
-    DEFAULT_ROAD_DIMENSIONS,
-    VEHICLE_CLASSES,
-    VEHICLE_SPECS,
-    IntersectionRoadDimensions,
-    VehicleDimensionSpec,
-    compute_effective_pcu,
-    compute_occupied_area_m2,
-    compute_road_occupancy_fraction,
-    summarize_dimension_specs,
-)
 from seepagerl.config.schema import (
     ApproachConflictConfig,
     PreferenceWeightConfig,
@@ -52,15 +41,6 @@ __version__ = "5.0.0"
 
 __all__ = [
     "__version__",
-    "DEFAULT_ROAD_DIMENSIONS",
-    "IntersectionRoadDimensions",
-    "VEHICLE_CLASSES",
-    "VEHICLE_SPECS",
-    "VehicleDimensionSpec",
-    "compute_effective_pcu",
-    "compute_occupied_area_m2",
-    "compute_road_occupancy_fraction",
-    "summarize_dimension_specs",
     "ApproachConflictConfig",
     "PreferenceWeightConfig",
     "ScenarioConfig",

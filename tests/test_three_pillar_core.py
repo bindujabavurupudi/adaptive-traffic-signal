@@ -761,9 +761,9 @@ def test_visual_tracker_zero_aabb_overlap_and_road_bounds():
                     # Non-turning upstream vehicles must remain within paved asphalt bands
                     if vv.turn == "straight" and vv.state == "queued":
                         if app_name in ("North", "South"):
-                            assert 595.0 <= cx <= 747.0, f"{app_name} off-road cx={cx}"
+                            assert 620.0 <= cx <= 758.0, f"{app_name} off-road cx={cx}"
                         else:
-                            assert 342.0 <= cy <= 500.0, f"{app_name} off-road cy={cy}"
+                            assert 362.0 <= cy <= 498.0, f"{app_name} off-road cy={cy}"
                     boxes.append((vv.veh_id, cx - hw, cy - hh, cx + hw, cy + hh))
 
                 max_checked = max(max_checked, len(boxes))
