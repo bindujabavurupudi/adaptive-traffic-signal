@@ -442,10 +442,14 @@ class PairwiseFRAPSMDPController:
 
     def _legs_pairs_from_legacy(
         self,
-        state: Tuple[int, ...],
+        state: Any,
         telemetry: Optional[Dict[str, Any]],
     ) -> Tuple[Dict[str, Tuple[int, ...]], Dict[str, Tuple[Tuple[int, ...], ...]]]:
         from rl_state import encode_all_leg_states, encode_pair_states_for_leg
+
+        if isinstance(state, Observation):
+            enc = self.encoder.encode(state)
+            return enc.leg_states, enc.pair_states
 
         curr = int(state[4]) % 4
         t_map = telemetry["t_clear_by_approach"] if telemetry and "t_clear_by_approach" in telemetry else {a: 0.0 for a in APPROACH_ORDER}

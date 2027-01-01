@@ -94,12 +94,7 @@ class SimSession:
         init_prof = active_profile if active_profile is not None else (
             "commuter_priority" if scenario_id == "S4_REGIME_SHIFT" else TRAFFIC_PROFILE
         )
-        self.agent = DecomposedVectorQLearner(active_profile=init_prof)
-        if os.path.exists(model_path):
-            try:
-                self.agent.load(model_path)
-            except ValueError:
-                pass
+        self.agent, self.loaded_checkpoint_path = self._load_verified_agent(model_path, init_prof)
         self.introspector = CounterfactualIntrospector(params=self.params)
 
         self.controller_mode_rl = use_rl
@@ -118,6 +113,83 @@ class SimSession:
         self.throughput_history: List[float] = [0.0] * 40
         self.wait_history: List[float] = [0.0] * 40
         self.decision_log: List[Dict[str, Any]] = []
+
+    @staticmethod
+    def _load_verified_agent(
+        model_path: Any,
+        init_prof: str,
+        benchmark_dirs: Optional[List[str]] = None,
+    ) -> Tuple[Any, str]:
+        """Load SHA256-verified v5_frap_morl_edf checkpoint when default model_path is requested."""
+        import hashlib
+        import json as _json
+        import pickle
+
+        model_path_str = os.fspath(model_path)
+
+        def _try_load_registry_ckpt(bench_dir: str) -> Optional[Tuple[Any, str]]:
+            reg_path = os.path.join(bench_dir, "model_registry.json")
+            ckpt_path = os.path.join(bench_dir, "weights", "v5_frap_morl_edf.pkl")
+            if not (os.path.isfile(reg_path) and os.path.isfile(ckpt_path)):
+                return None
+            try:
+                reg = _json.loads(open(reg_path, "r", encoding="utf-8").read())
+                entry = next(
+                    (m for m in reg.get("models", []) if m.get("version_id") == "v5_frap_morl_edf"),
+                    None,
+                )
+                expected_sha = entry.get("artifacts", {}).get("weights_sha256", "") if entry else ""
+                actual_sha = hashlib.sha256(open(ckpt_path, "rb").read()).hexdigest()
+                if expected_sha and actual_sha == expected_sha:
+                    with open(ckpt_path, "rb") as f:
+                        ctrl = pickle.load(f)
+                    if hasattr(ctrl, "compute_cgpi_q_values") and hasattr(ctrl, "select_action"):
+                        ctrl.set_active_profile(init_prof)
+                        return ctrl, ckpt_path
+            except Exception:
+                return None
+            return None
+
+        if benchmark_dirs is not None:
+            for bench_dir in benchmark_dirs:
+                loaded = _try_load_registry_ckpt(os.fspath(bench_dir))
+                if loaded is not None:
+                    return loaded
+
+        if model_path_str.endswith(".pkl") and os.path.isfile(model_path_str):
+            parent_bench = os.path.dirname(os.path.dirname(os.path.abspath(model_path_str)))
+            loaded = _try_load_registry_ckpt(parent_bench)
+            if loaded is not None and os.path.abspath(loaded[1]) == os.path.abspath(model_path_str):
+                return loaded
+            # Reject tampered pkl if registry exists with mismatched SHA256
+            reg_path = os.path.join(parent_bench, "model_registry.json")
+            if not os.path.isfile(reg_path):
+                try:
+                    with open(model_path_str, "rb") as f:
+                        ctrl = pickle.load(f)
+                    if hasattr(ctrl, "compute_cgpi_q_values") and hasattr(ctrl, "select_action"):
+                        ctrl.set_active_profile(init_prof)
+                        return ctrl, model_path_str
+                except Exception:
+                    pass
+
+        if os.path.abspath(model_path_str) == os.path.abspath(MODEL_PATH):
+            candidate_dirs = [
+                os.path.join(ROOT_DIR, "artifacts", "benchmarks", "step2_eval"),
+                os.path.join(ROOT_DIR, "artifacts", "benchmarks"),
+            ]
+            for bench_dir in candidate_dirs:
+                loaded = _try_load_registry_ckpt(bench_dir)
+                if loaded is not None:
+                    return loaded
+
+        legacy = DecomposedVectorQLearner(active_profile=init_prof)
+        if not model_path_str.endswith(".pkl") and os.path.exists(model_path_str):
+            try:
+                legacy.load(model_path_str)
+            except (ValueError, OSError, EOFError, pickle.UnpicklingError):
+                pass
+        return legacy, model_path_str
 
     def reset_scenario(self, scenario_id: Optional[str] = None, seed: Optional[int] = None) -> None:
         if scenario_id is not None:

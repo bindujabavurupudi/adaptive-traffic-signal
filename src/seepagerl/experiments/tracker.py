@@ -331,10 +331,42 @@ def _evaluate_policy_switching_and_xai(
     return out
 
 
+def _collect_training_coverage(ctrl: Any, train_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    td_early = (
+        round(float(np.mean([r["mean_td"] for r in train_rows[: min(15, len(train_rows))]])), 4)
+        if train_rows
+        else 0.0
+    )
+    td_late = (
+        round(float(np.mean([r["mean_td"] for r in train_rows[-min(15, len(train_rows)) :]])), 4)
+        if train_rows
+        else 0.0
+    )
+    info: Dict[str, Any] = {
+        "mean_early_td_error": td_early,
+        "mean_final_td_error": td_late,
+    }
+    if isinstance(ctrl, PairwiseFRAPSMDPController):
+        info["visited_leg_states"] = {p: len(ctrl.q_bank[p]) for p in ctrl.profiles}
+        info["visited_pair_states"] = {p: len(ctrl.pair_bank[p]) for p in ctrl.profiles}
+        info["total_updates_per_profile"] = {
+            p: int(sum(int(np.sum(v)) for v in ctrl.visit_counts[p].values()))
+            for p in ctrl.profiles
+        }
+    elif isinstance(ctrl, TabularE0SMDPController):
+        info["visited_states"] = len(ctrl.q_table)
+        info["visited_state_actions"] = sum(int(np.count_nonzero(v)) for v in ctrl.visits.values())
+        info["total_updates"] = sum(int(np.sum(v)) for v in ctrl.visits.values())
+    elif isinstance(ctrl, ContinuousDQNPolicy):
+        info["gradient_steps"] = int(ctrl._adam_t)
+        info["replay_size"] = len(ctrl._replay)
+    return info
+
+
 def run_versioned_benchmark(
     output_dir: Path | str | None = None,
-    num_train_episodes: int = 120,
-    train_sim_duration_sec: float = 360.0,
+    num_train_episodes: int = 600,
+    train_sim_duration_sec: float = 600.0,
     eval_sim_duration_sec: float = 360.0,
     eval_warmup_sec: float = 60.0,
     eval_seeds: Sequence[int] | None = None,
@@ -419,11 +451,7 @@ def run_versioned_benchmark(
                 "episodes": int(num_train_episodes) if spec.trainable else 0,
                 "scenarios": list(scen_list),
                 "duration_sec": train_sec,
-                "mean_final_td_error": (
-                    round(float(np.mean([r["mean_td"] for r in train_rows[-10:]])), 4)
-                    if train_rows
-                    else 0.0
-                ),
+                **_collect_training_coverage(ctrl, train_rows),
             },
             "artifacts": weight_meta,
             "metrics": agg,
@@ -509,3 +537,99 @@ def _render_markdown_report(registry: Dict[str, Any]) -> str:
                 )
         lines.append("")
     return "\n".join(lines)
+
+
+def run_training_budget_comparison(
+    output_dir: Path | str | None = None,
+    budgets: Sequence[int] = (120, 300, 600),
+    train_sim_duration_sec: float = 600.0,
+    eval_sim_duration_sec: float = 360.0,
+    eval_warmup_sec: float = 60.0,
+    eval_seeds: Sequence[int] | None = None,
+    scenarios: Sequence[str] | None = None,
+    verbose: bool = True,
+) -> Dict[str, Any]:
+    """Compare training coverage, TD convergence, and 4-profile performance across episode budgets."""
+    out_root = Path(output_dir) if output_dir is not None else (ROOT_DIR / "artifacts" / "benchmarks")
+    out_root.mkdir(parents=True, exist_ok=True)
+    scen_list = tuple(scenarios) if scenarios is not None else tuple(SCENARIO_CONFIGS.keys())
+    seed_list = tuple(int(s) for s in (eval_seeds if eval_seeds is not None else TEST_SEEDS[:5]))
+    spec_v5 = next(s for s in DEFAULT_VERSION_LADDER if s.version_id == "v5_frap_morl_edf")
+
+    budget_records: List[Dict[str, Any]] = []
+    for budget in budgets:
+        b_int = int(budget)
+        t0 = time.perf_counter()
+        ctrl = _instantiate_version(spec_v5, num_train_episodes=b_int)
+        proto = ExperimentProtocolConfig(
+            run_id=f"budget_{b_int}",
+            num_train_episodes=b_int,
+            train_sim_duration_sec=float(train_sim_duration_sec),
+            eval_sim_duration_sec=float(eval_sim_duration_sec),
+            eval_warmup_sec=float(eval_warmup_sec),
+            scenarios=scen_list,
+            train_seed_offsets=(0,),
+        )
+        train_rows = train_controller(ctrl, proto, train_seed_offset=0, multi_profile=True, log_every=0)
+        train_sec = round(time.perf_counter() - t0, 3)
+
+        eval_rows = evaluate_suite(
+            {spec_v5.controller_id: ctrl},
+            scenarios=scen_list,
+            seeds=seed_list,
+            sim_duration_sec=float(eval_sim_duration_sec),
+            warmup_sec=float(eval_warmup_sec),
+            active_profile="balanced",
+        )
+        agg = _aggregate_metrics(eval_rows)
+        cov = _collect_training_coverage(ctrl, train_rows)
+        extras = _evaluate_policy_switching_and_xai(
+            ctrl,
+            spec=spec_v5,
+            eval_seeds=seed_list[:3],
+            sim_duration_sec=float(eval_sim_duration_sec),
+            warmup_sec=float(eval_warmup_sec),
+        )
+        rec = {
+            "episodes": b_int,
+            "train_sim_duration_sec": float(train_sim_duration_sec),
+            "duration_sec": train_sec,
+            "coverage": cov,
+            "metrics": agg,
+            **extras,
+        }
+        budget_records.append(rec)
+        if verbose:
+            print(
+                f"[BUDGET {b_int:3d} ep] time={train_sec:5.1f}s | leg={cov['visited_leg_states']['balanced']}/360 "
+                f"| upd/prof={cov['total_updates_per_profile']['balanced']} "
+                f"| TD={cov['mean_early_td_error']:.2f}->{cov['mean_final_td_error']:.2f} "
+                f"| PCU-Del={agg['pcu_weighted_delay_sec']:.2f}s | Wmax={agg['w_max_sec']:.1f}s | Starv={agg['starved_vehicle_share']:.4f}"
+            )
+
+    summary = {
+        "schema_version": "1.0.0",
+        "generated_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "budgets": [int(b) for b in budgets],
+        "results": budget_records,
+    }
+    (out_root / "step2_budget_comparison.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+    md_lines = [
+        "# Step 2 Training Budget Comparison (`v5_frap_morl_edf`)",
+        "",
+        f"- **Generated (UTC):** `{summary['generated_at_utc']}`",
+        "",
+        "| Episodes | Train (s) | Leg States (/360) | Pair States (/480) | Updates / Profile | Early TD -> Final TD | PCU Delay (s) | W_max (s) | Starved Share |",
+        "| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+    ]
+    for r in budget_records:
+        c = r["coverage"]
+        m = r["metrics"]
+        md_lines.append(
+            f"| {r['episodes']} | {r['duration_sec']:.1f} | {c['visited_leg_states']['balanced']} | {c['visited_pair_states']['balanced']} "
+            f"| {c['total_updates_per_profile']['balanced']} | {c['mean_early_td_error']:.2f} -> {c['mean_final_td_error']:.2f} "
+            f"| {m['pcu_weighted_delay_sec']:.2f} | {m['w_max_sec']:.1f} | {m['starved_vehicle_share']:.4f} |"
+        )
+    (out_root / "step2_budget_comparison.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    return summary

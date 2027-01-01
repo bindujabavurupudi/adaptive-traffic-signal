@@ -22,6 +22,7 @@ from seepagerl.config.dimensions import (
 )
 from seepagerl.control.fairness import HeuristicEDFScheduler
 from seepagerl.control.features import E2ContinuousEncoder
+from seepagerl.control.morl import PairwiseFRAPSMDPController
 from seepagerl.control.objectives import (
     V6_CANONICAL_PROFILES,
     compute_unbiased_smdp_cost_reward,
@@ -29,7 +30,11 @@ from seepagerl.control.objectives import (
 )
 from seepagerl.environment.simulator import TrafficIntersectionSimulator
 from seepagerl.environment.types import Observation, SignalState
-from seepagerl.experiments.tracker import DEFAULT_VERSION_LADDER, run_versioned_benchmark
+from seepagerl.experiments.tracker import (
+    DEFAULT_VERSION_LADDER,
+    run_training_budget_comparison,
+    run_versioned_benchmark,
+)
 from seepagerl.experiments.train import step_unbiased_cost
 
 
@@ -173,3 +178,104 @@ def test_step1_reward_penalty_invariance_and_pcu_over_count():
     # Index 5 is physical road occupancy ratio; 2 trucks (41.65 m^2) > 5 bikes (7.50 m^2)
     assert feat_tr[5] > feat_bk[5]
     assert compute_seepage_clear_time(mixed, 15.0)[0] > compute_seepage_clear_time({"bike": 5}, 15.0)[0]
+
+
+def test_step2_synchronized_all_profile_updates():
+    """Verify Step 2: update_all_profiles keeps visit coverage & updates balanced across all 4 profiles."""
+    import numpy as np
+
+    sim = TrafficIntersectionSimulator(sim_duration_sec=60.0, warmup_sec=0.0, seed=7)
+    sim.inject_vehicles("North", "truck", count=2)
+    sim.inject_vehicles("East", "bike", count=4)
+    obs = sim.get_observation()
+    r_vec = compute_unbiased_smdp_cost_reward(10.0, 25.0, 30.0, wasted_green_sec=0.0, phase_switched=False, elapsed_dt_sec=10.0)
+    ctrl = PairwiseFRAPSMDPController(seed=7)
+    ctrl.update_all_profiles(obs, action_idx=1, reward_vec=r_vec, next_obs=obs, elapsed_dt=10.0, done=False)
+
+    leg_counts = {p: len(ctrl.q_bank[p]) for p in V6_CANONICAL_PROFILES}
+    pair_counts = {p: len(ctrl.pair_bank[p]) for p in V6_CANONICAL_PROFILES}
+    upd_counts = {
+        p: sum(int(np.sum(v)) for v in ctrl.visit_counts[p].values())
+        for p in V6_CANONICAL_PROFILES
+    }
+    assert len(set(leg_counts.values())) == 1 and leg_counts["balanced"] > 0
+    assert len(set(pair_counts.values())) == 1 and pair_counts["balanced"] > 0
+    assert len(set(upd_counts.values())) == 1 and upd_counts["balanced"] == 1
+    assert ctrl.has_visited_state(obs)
+    q_bank = ctrl.get_state_q_bank(obs)
+    assert set(q_bank.keys()) == set(V6_CANONICAL_PROFILES)
+
+
+def test_step2_training_budget_comparison_smoke(tmp_path):
+    """Verify Step 2: run_training_budget_comparison produces valid JSON & Markdown budget artifacts."""
+    out_dir = tmp_path / "step2_smoke"
+    comparison = run_training_budget_comparison(
+        output_dir=out_dir,
+        budgets=(4, 6),
+        train_sim_duration_sec=120.0,
+        eval_sim_duration_sec=120.0,
+        eval_warmup_sec=20.0,
+        eval_seeds=(1,),
+        scenarios=("S2_BALANCED",),
+        verbose=False,
+    )
+    json_path = out_dir / "step2_budget_comparison.json"
+    md_path = out_dir / "step2_budget_comparison.md"
+    assert json_path.is_file()
+    assert md_path.is_file()
+    assert comparison["budgets"] == [4, 6]
+    assert len(comparison["results"]) == 2
+    for row in comparison["results"]:
+        cov = row["coverage"]
+        assert cov["visited_leg_states"]["balanced"] > 0
+        assert cov["visited_pair_states"]["balanced"] > 0
+        assert len(set(cov["total_updates_per_profile"].values())) == 1
+        assert "pcu_weighted_delay_sec" in row["metrics"]
+
+
+def test_step2_sim_session_verified_checkpoint_and_profiles(tmp_path):
+    """Verify Step 2: SimSession verifies SHA-256 checkpoint loading & handles all UI profiles safely."""
+    import hashlib
+    import pickle
+
+    from simulation import MODEL_PATH, SimSession
+
+    ctrl = PairwiseFRAPSMDPController(seed=11)
+    ckpt_dir = tmp_path / "weights"
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    ckpt_path = ckpt_dir / "v5_frap_morl_edf.pkl"
+    with ckpt_path.open("wb") as fh:
+        pickle.dump(ctrl, fh)
+    sha = hashlib.sha256(ckpt_path.read_bytes()).hexdigest()
+    reg = {"models": [{"version_id": "v5_frap_morl_edf", "artifacts": {"weights_path": str(ckpt_path), "weights_sha256": sha}}]}
+    (tmp_path / "model_registry.json").write_text(json.dumps(reg), encoding="utf-8")
+
+    # Verified SHA-256 load succeeds
+    loaded_agent, loaded_path = SimSession._load_verified_agent(
+        model_path=MODEL_PATH,
+        init_prof="balanced",
+        benchmark_dirs=[str(tmp_path)],
+    )
+    assert Path(loaded_path) == ckpt_path
+    assert isinstance(loaded_agent, PairwiseFRAPSMDPController)
+
+    # Tampered SHA-256 rejects pkl load and falls back cleanly
+    reg["models"][0]["artifacts"]["weights_sha256"] = "0" * 64
+    (tmp_path / "model_registry.json").write_text(json.dumps(reg), encoding="utf-8")
+    fallback_agent, fallback_path = SimSession._load_verified_agent(
+        model_path=ckpt_path,
+        init_prof="balanced",
+    )
+    assert not isinstance(fallback_agent, PairwiseFRAPSMDPController)
+    assert Path(fallback_path) == ckpt_path
+
+    # Full SimSession integration across S4_REGIME_SHIFT + all UI profiles including emergency_corridor
+    sess = SimSession(scenario_id="S4_REGIME_SHIFT", use_rl=True)
+    for prof in ("balanced", "commuter_priority", "freight_priority", "emergency_corridor"):
+        sess.set_profile(prof)
+        for _ in range(5):
+            sess.step_one_second()
+    assert sess.last_report is not None
+    assert sess.last_report.chosen_phase in APPROACH_ORDER
+    assert len(sess.last_report.component_contributions) == 3
+    assert bool(sess.last_report.narrative_summary)
