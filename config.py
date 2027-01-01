@@ -77,13 +77,22 @@ PROFILE_METADATA = {
     "emergency_corridor": {"color": (231, 76, 60)},
 }
 
-# Physical Heterogeneous Vehicle Characteristics (IRC Urban Traffic PCU)
+# Physical Heterogeneous Vehicle Characteristics (IRC Urban Traffic PCU & Plan Footprint)
 PCU_WEIGHTS: Dict[str, float] = {
     "bike": 0.40,
     "rickshaw": 0.80,
     "car": 1.00,
     "bus": 2.20,
     "truck": 2.50,
+}
+
+# Average vehicle plan-view footprints in m^2 (length_m * width_m)
+VEHICLE_FOOTPRINTS_M2: Dict[str, float] = {
+    "bike": 2.00 * 0.75,
+    "rickshaw": 2.60 * 1.35,
+    "car": 4.40 * 1.80,
+    "bus": 10.50 * 2.45,
+    "truck": 8.50 * 2.45,
 }
 
 # Pillar 1 Seepage Dynamics Parameters (single source of truth)

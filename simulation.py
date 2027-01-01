@@ -94,12 +94,7 @@ class SimSession:
         init_prof = active_profile if active_profile is not None else (
             "commuter_priority" if scenario_id == "S4_REGIME_SHIFT" else TRAFFIC_PROFILE
         )
-        self.agent = DecomposedVectorQLearner(active_profile=init_prof)
-        if os.path.exists(model_path):
-            try:
-                self.agent.load(model_path)
-            except ValueError:
-                pass
+        self.agent, self.loaded_checkpoint_path = self._load_verified_agent(model_path, init_prof)
         self.introspector = CounterfactualIntrospector(params=self.params)
 
         self.controller_mode_rl = use_rl
@@ -118,6 +113,83 @@ class SimSession:
         self.throughput_history: List[float] = [0.0] * 40
         self.wait_history: List[float] = [0.0] * 40
         self.decision_log: List[Dict[str, Any]] = []
+
+    @staticmethod
+    def _load_verified_agent(
+        model_path: Any,
+        init_prof: str,
+        benchmark_dirs: Optional[List[str]] = None,
+    ) -> Tuple[Any, str]:
+        """Load SHA256-verified v5_frap_morl_edf checkpoint when default model_path is requested."""
+        import hashlib
+        import json as _json
+        import pickle
+
+        model_path_str = os.fspath(model_path)
+
+        def _try_load_registry_ckpt(bench_dir: str) -> Optional[Tuple[Any, str]]:
+            reg_path = os.path.join(bench_dir, "model_registry.json")
+            ckpt_path = os.path.join(bench_dir, "weights", "v5_frap_morl_edf.pkl")
+            if not (os.path.isfile(reg_path) and os.path.isfile(ckpt_path)):
+                return None
+            try:
+                reg = _json.loads(open(reg_path, "r", encoding="utf-8").read())
+                entry = next(
+                    (m for m in reg.get("models", []) if m.get("version_id") == "v5_frap_morl_edf"),
+                    None,
+                )
+                expected_sha = entry.get("artifacts", {}).get("weights_sha256", "") if entry else ""
+                actual_sha = hashlib.sha256(open(ckpt_path, "rb").read()).hexdigest()
+                if expected_sha and actual_sha == expected_sha:
+                    with open(ckpt_path, "rb") as f:
+                        ctrl = pickle.load(f)
+                    if hasattr(ctrl, "compute_cgpi_q_values") and hasattr(ctrl, "select_action"):
+                        ctrl.set_active_profile(init_prof)
+                        return ctrl, ckpt_path
+            except Exception:
+                return None
+            return None
+
+        if benchmark_dirs is not None:
+            for bench_dir in benchmark_dirs:
+                loaded = _try_load_registry_ckpt(os.fspath(bench_dir))
+                if loaded is not None:
+                    return loaded
+
+        if model_path_str.endswith(".pkl") and os.path.isfile(model_path_str):
+            parent_bench = os.path.dirname(os.path.dirname(os.path.abspath(model_path_str)))
+            loaded = _try_load_registry_ckpt(parent_bench)
+            if loaded is not None and os.path.abspath(loaded[1]) == os.path.abspath(model_path_str):
+                return loaded
+            # Reject tampered pkl if registry exists with mismatched SHA256
+            reg_path = os.path.join(parent_bench, "model_registry.json")
+            if not os.path.isfile(reg_path):
+                try:
+                    with open(model_path_str, "rb") as f:
+                        ctrl = pickle.load(f)
+                    if hasattr(ctrl, "compute_cgpi_q_values") and hasattr(ctrl, "select_action"):
+                        ctrl.set_active_profile(init_prof)
+                        return ctrl, model_path_str
+                except Exception:
+                    pass
+
+        if os.path.abspath(model_path_str) == os.path.abspath(MODEL_PATH):
+            candidate_dirs = [
+                os.path.join(ROOT_DIR, "artifacts", "benchmarks", "step2_eval"),
+                os.path.join(ROOT_DIR, "artifacts", "benchmarks"),
+            ]
+            for bench_dir in candidate_dirs:
+                loaded = _try_load_registry_ckpt(bench_dir)
+                if loaded is not None:
+                    return loaded
+
+        legacy = DecomposedVectorQLearner(active_profile=init_prof)
+        if not model_path_str.endswith(".pkl") and os.path.exists(model_path_str):
+            try:
+                legacy.load(model_path_str)
+            except (ValueError, OSError, EOFError, pickle.UnpicklingError):
+                pass
+        return legacy, model_path_str
 
     def reset_scenario(self, scenario_id: Optional[str] = None, seed: Optional[int] = None) -> None:
         if scenario_id is not None:
@@ -352,67 +424,67 @@ def _load_font(pygame_mod: Any, preferred: str, size: int, bold: bool = False) -
         return pygame_mod.font.Font(None, size + 2)
 
 
-# Verified pixel landmarks of 1400x922 `images/mod_int.png` (all lanes strictly inside white lines)
+# Verified pixel landmarks of 1400x922 urban intersection `images/mod_int.png` (LHD 4-leg lanes)
 APPROACH_GEOMETRY: Dict[str, Dict[str, Any]] = {
     "North": {
         "dir": "down",
         "axis": "y",
         "sign": 1.0,
-        "stop_pos": 240.0,
-        "s_enter": 95.0,
-        "box_edge": 335.0,
-        "entry_s": -290.0,
-        "exit_s": 1020.0,
-        "lane_centers": (744.0, 735.0, 708.0),
-        "box_s": (88.0, 42.0),
-        "box_lat": (704.0, 724.0, 744.0),
-        "left":  {"out_dir": "right", "exit_edge": 790.0, "out_lanes": (377.0, 383.0, 409.0)},
-        "right": {"out_dir": "left",  "exit_edge": 590.0, "out_lanes": (483.0, 477.0, 451.0)},
+        "stop_pos": 223.0,
+        "s_enter": 111.0,
+        "box_edge": 334.0,
+        "entry_s": -260.0,
+        "exit_s": 800.0,
+        "lane_centers": (734.0, 725.0, 695.0),
+        "box_s": (80.0, 41.0),
+        "box_lat": (690.0, 712.0, 733.0),
+        "left":  {"out_dir": "right", "exit_edge": 748.0, "out_lanes": (358.0, 367.0, 398.0)},
+        "right": {"out_dir": "left",  "exit_edge": 595.0, "out_lanes": (486.0, 476.0, 444.0)},
     },
     "East": {
         "dir": "left",
         "axis": "x",
         "sign": -1.0,
-        "stop_pos": 885.0,
-        "s_enter": 95.0,
-        "box_edge": 790.0,
-        "entry_s": -570.0,
-        "exit_s": 1020.0,
-        "lane_centers": (483.0, 477.0, 451.0),
-        "box_s": (88.0, 42.0),
-        "box_lat": (446.0, 465.0, 484.0),
-        "left":  {"out_dir": "down", "exit_edge": 530.0, "out_lanes": (744.0, 735.0, 708.0)},
-        "right": {"out_dir": "up",   "exit_edge": 335.0, "out_lanes": (635.0, 641.0, 667.0)},
+        "stop_pos": 856.0,
+        "s_enter": 108.0,
+        "box_edge": 748.0,
+        "entry_s": -620.0,
+        "exit_s": 960.0,
+        "lane_centers": (486.0, 476.0, 444.0),
+        "box_s": (80.0, 41.0),
+        "box_lat": (440.0, 462.0, 484.0),
+        "left":  {"out_dir": "down", "exit_edge": 510.0, "out_lanes": (734.0, 725.0, 695.0)},
+        "right": {"out_dir": "up",   "exit_edge": 334.0, "out_lanes": (615.0, 620.0, 649.0)},
     },
     "South": {
         "dir": "up",
         "axis": "y",
         "sign": -1.0,
-        "stop_pos": 625.0,
-        "s_enter": 95.0,
-        "box_edge": 530.0,
-        "entry_s": -320.0,
-        "exit_s": 1020.0,
-        "lane_centers": (632.0, 641.0, 667.0),
-        "box_s": (88.0, 42.0),
-        "box_lat": (632.0, 651.0, 670.0),
-        "left":  {"out_dir": "left",  "exit_edge": 590.0, "out_lanes": (483.0, 477.0, 451.0)},
-        "right": {"out_dir": "right", "exit_edge": 790.0, "out_lanes": (377.0, 383.0, 409.0)},
+        "stop_pos": 621.0,
+        "s_enter": 111.0,
+        "box_edge": 510.0,
+        "entry_s": -340.0,
+        "exit_s": 720.0,
+        "lane_centers": (615.0, 620.0, 649.0),
+        "box_s": (80.0, 41.0),
+        "box_lat": (609.0, 631.0, 652.0),
+        "left":  {"out_dir": "left",  "exit_edge": 595.0, "out_lanes": (486.0, 476.0, 444.0)},
+        "right": {"out_dir": "right", "exit_edge": 748.0, "out_lanes": (358.0, 367.0, 398.0)},
     },
     "West": {
         "dir": "right",
         "axis": "x",
         "sign": 1.0,
-        "stop_pos": 495.0,
-        "s_enter": 95.0,
-        "box_edge": 590.0,
-        "entry_s": -550.0,
-        "exit_s": 1020.0,
-        "lane_centers": (377.0, 383.0, 409.0),
-        "box_s": (88.0, 42.0),
-        "box_lat": (376.0, 395.0, 414.0),
-        "left":  {"out_dir": "up",   "exit_edge": 335.0, "out_lanes": (635.0, 641.0, 667.0)},
-        "right": {"out_dir": "down", "exit_edge": 530.0, "out_lanes": (744.0, 735.0, 708.0)},
+        "stop_pos": 486.0,
+        "s_enter": 109.0,
+        "box_edge": 595.0,
+        "entry_s": -530.0,
+        "exit_s": 990.0,
+        "lane_centers": (358.0, 367.0, 398.0),
+        "box_s": (80.0, 41.0),
+        "box_lat": (358.0, 380.0, 401.0),
+        "left":  {"out_dir": "up",   "exit_edge": 334.0, "out_lanes": (615.0, 620.0, 649.0)},
+        "right": {"out_dir": "down", "exit_edge": 510.0, "out_lanes": (734.0, 725.0, 695.0)},
     },
 }
 
@@ -1097,8 +1169,8 @@ class SimulationApp:
         self.C_ACCENT_PURPLE = (142, 68, 173)
         self.C_ACCENT_CYAN = (22, 160, 133)
 
-        self.signal_coords = [(810, 235), (810, 560), (530, 560), (530, 235)]
-        self.signal_timer_coords = [(810, 205), (810, 530), (530, 530), (530, 205)]
+        self.signal_coords = [(779, 162), (787, 537), (535, 537), (535, 162)]
+        self.signal_timer_coords = [(777, 134), (785, 509), (533, 509), (533, 134)]
         self.init_buttons()
 
     def init_buttons(self) -> None:
@@ -1155,25 +1227,28 @@ class SimulationApp:
         return (46, 204, 113, 150)
 
     def render_bike_boxes_and_auroras(self, tel: Dict[str, Any]) -> None:
-        """Draws translucent stop-line 2W reservoirs strictly inside asphalt lanes and crosswalks."""
+        """Draws crisp hollow orange stop-line 2W seepage boxes inside incoming asphalt lanes."""
         pygame = self.pygame
         s = self.fx_surface
         s.fill((0, 0, 0, 0))
 
         boxes = [
-            ("West",  (495, 368, 92, 56), (585, 368, 5, 56)),
-            ("East",  (793, 436, 92, 56), (790, 436, 5, 56)),
-            ("North", (695, 241, 56, 92), (695, 330, 56, 5)),
-            ("South", (624, 531, 56, 92), (624, 528, 56, 5)),
+            ("West",  (486, 353, 82, 61)),
+            ("East",  (774, 427, 82, 63)),
+            ("North", (677, 223, 57, 82)),
+            ("South", (609, 539, 56, 82)),
         ]
-        pulse = int(28 + 16 * math.sin(self.anim_time * 3.0))
         wait_by_app = tel.get("wait_by_approach", {})
+        w_red = (2.0 * STARVATION_WAIT_THRESHOLD) / 3.0
 
-        for app, box_rect, aurora_rect in boxes:
-            pygame.draw.rect(s, (46, 204, 113, pulse), box_rect, border_radius=4)
-            pygame.draw.rect(s, (46, 204, 113, 170), box_rect, 2, border_radius=4)
+        for app, box_rect in boxes:
             w_app = wait_by_app.get(app, 0.0)
-            pygame.draw.rect(s, self._wait_aurora_color(w_app), aurora_rect, border_radius=2)
+            if w_app >= w_red:
+                pulse = int(185 + 70 * abs(math.sin(self.anim_time * 5.0)))
+                border_col = (231, 76, 60, pulse)
+            else:
+                border_col = (235, 145, 25, 230)
+            pygame.draw.rect(s, border_col, box_rect, 2, border_radius=2)
 
         self.sim_surface.blit(s, (0, 0))
 
@@ -1258,6 +1333,10 @@ class SimulationApp:
             sc = self.signal_coords[idx]
             is_active = (idx == env.current_phase) and (not is_all_red)
             tag = app[0]
+
+            # Single clean metallic pole beneath each live signal head
+            self.pygame.draw.rect(self.sim_surface, (185, 190, 200), (sc[0] + 14, sc[1] + 87, 4, 28))
+            self.pygame.draw.rect(self.sim_surface, (45, 48, 56), (sc[0] + 14, sc[1] + 87, 4, 28), 1)
 
             if is_active:
                 if env.is_yellow == 1:

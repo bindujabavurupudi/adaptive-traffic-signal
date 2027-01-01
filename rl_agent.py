@@ -226,7 +226,7 @@ def _compute_edf_mask_list(
 
         rem_sorted = sorted(
             (opp for opp in q_occ if opp != app_str),
-            key=lambda opp: (wait_by_approach.get(opp, 0.0), q_count_by_approach.get(opp, 0)),
+            key=lambda opp: (wait_by_approach.get(opp, 0.0), t_clear_by_approach.get(opp, 0.0)),
             reverse=True,
         )
         t_sim = switch_cost + exp_g

@@ -73,10 +73,15 @@ def compute_unbiased_smdp_cost_reward(
 ) -> np.ndarray:
     """Compute strictly non-positive SMDP vector reward ``r = -cost <= 0``.
 
+    Delay inputs should be PCU-weighted (``sum(pcu_v * wait_v)``) so control reflects
+    vehicle size/impedance rather than unweighted headcount. Wasted-green and
+    intergreen phase-switch penalties are applied symmetrically across all 3 heads so
+    their effective weight remains invariant across Simplex^3 policy switches.
+
     Heads:
-      [0] Commuter delay + wasted-green inefficiency cost (veh-s scaled)
-      [1] System total wait + intergreen switch penalty + tail excess above W_target
-      [2] Heavy-vehicle (bus + truck) delay cost (veh-s scaled)
+      [0] Commuter PCU-wait cost + shared waste/switch penalty
+      [1] System PCU-wait cost + unweighted individual starvation excess + shared penalty
+      [2] Heavy-vehicle (bus + truck) PCU-wait cost + shared waste/switch penalty
 
     All three terms vanish when queues and wasted green are zero and `phase_switched`
     is False, guaranteeing that extending an empty/idle duration cannot gain reward.
@@ -84,17 +89,25 @@ def compute_unbiased_smdp_cost_reward(
     if elapsed_dt_sec <= 0.0:
         return np.zeros(3, dtype=np.float64)
 
-    c_comm = (
-        max(0.0, float(cumulative_commuter_wait_sec)) / max(1e-6, spec.commuter_wait_scale_sec)
-        + max(0.0, float(wasted_green_sec)) * float(spec.wasted_green_penalty_per_sec)
+    common_penalty = (
+        max(0.0, float(wasted_green_sec)) * float(spec.wasted_green_penalty_per_sec)
+        + (float(spec.switch_penalty) if phase_switched else 0.0)
     )
     tail_excess = max(0.0, float(max_wait_sec) - float(spec.w_target_sec))
+
+    c_comm = (
+        max(0.0, float(cumulative_commuter_wait_sec)) / max(1e-6, spec.commuter_wait_scale_sec)
+        + common_penalty
+    )
     c_fair = (
         max(0.0, float(cumulative_wait_sec)) / max(1e-6, spec.total_wait_scale_sec)
-        + (float(spec.switch_penalty) if phase_switched else 0.0)
         + tail_excess / max(1e-6, spec.tail_wait_excess_scale_sec)
+        + common_penalty
     )
-    c_freight = max(0.0, float(cumulative_hv_wait_sec)) / max(1e-6, spec.freight_wait_scale_sec)
+    c_freight = (
+        max(0.0, float(cumulative_hv_wait_sec)) / max(1e-6, spec.freight_wait_scale_sec)
+        + common_penalty
+    )
     return -np.array([c_comm, c_fair, c_freight], dtype=np.float64)
 
 

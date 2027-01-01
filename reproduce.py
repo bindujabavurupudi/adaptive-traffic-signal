@@ -7,6 +7,7 @@ Subcommands:
   eval     : Run full 30-seed paired CRN benchmark, stats, simplex, sensitivity & fidelity
   figures  : Generate 300-DPI PNG + vector PDF figures
   demo     : Launch interactive Pygame console (or --headless)
+  benchmark: Train, track weights & benchmark base -> improved versions (Step 6)
   scientific: Run Phase C3 SUMO calibration + D-G immutable run under artifacts/runs/
   all      : Run verify -> eval -> figures end-to-end
 """
@@ -25,13 +26,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="seepagerl", description="SeepageRL Unified CLI")
     parser.add_argument(
         "command",
-        choices=["verify", "train", "eval", "figures", "demo", "scientific", "all"],
+        choices=["verify", "train", "eval", "figures", "demo", "benchmark", "scientific", "all"],
         help="Pipeline stage to execute",
     )
     parser.add_argument("--headless", action="store_true", help="Run demo in headless CLI mode")
     parser.add_argument("--scenario", default="S2_BALANCED", help="Scenario ID for demo (e.g. S1_2W_SURGE..S5_OVERLOAD_STRESS)")
     parser.add_argument("--seed", type=int, default=42, help="RNG seed for demo")
     parser.add_argument("--duration", type=int, default=300, help="Demo simulation duration in seconds")
+    parser.add_argument("--episodes", type=int, default=600, help="Training episodes per model for benchmark")
+    parser.add_argument("--bench-seeds", type=int, default=5, help="Number of held-out CRN seeds per scenario for benchmark")
+    parser.add_argument("--compare-budgets", action="store_true", help="Also run 120/300/600 episode budget comparison")
     parser.add_argument("--run-id", default=None, help="Run ID for scientific Phase C3-G2 pipeline")
     args = parser.parse_args()
 
@@ -96,6 +100,22 @@ def main() -> int:
             )
         else:
             SimulationApp(session=sess).run_loop()
+
+    if args.command == "benchmark":
+        from config import TEST_SEEDS
+        from seepagerl.experiments.tracker import run_training_budget_comparison, run_versioned_benchmark
+
+        run_versioned_benchmark(
+            num_train_episodes=args.episodes,
+            eval_seeds=TEST_SEEDS[: max(1, args.bench_seeds)],
+            verbose=True,
+        )
+        if args.compare_budgets:
+            run_training_budget_comparison(
+                budgets=(120, 300, 600),
+                eval_seeds=TEST_SEEDS[: max(1, args.bench_seeds)],
+                verbose=True,
+            )
 
     if args.command == "scientific":
         from seepagerl.experiments.run import run_complete_pipeline

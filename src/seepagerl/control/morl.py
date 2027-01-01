@@ -213,7 +213,7 @@ class PairwiseFRAPSMDPController:
 
     def _ensure_keys(self, prof: str, ls: Tuple[int, ...], p_tuple: Tuple[Tuple[int, ...], ...]) -> None:
         if ls not in self.q_bank[prof]:
-            self.q_bank[prof][ls] = np.tile(self.running_v_anchor[prof], (NUM_MODES, 1))
+            self.q_bank[prof][ls] = np.zeros((NUM_MODES, 3), dtype=np.float64)
             self.visit_counts[prof][ls] = np.zeros(NUM_MODES, dtype=np.int64)
         for ps in p_tuple:
             if ps not in self.pair_bank[prof]:
@@ -289,7 +289,12 @@ class PairwiseFRAPSMDPController:
             scores = q_act @ self.active_weights
             raw_idx = int(np.argmax(scores))
             if self.rng.random() < self.epsilon:
-                chosen = self.rng.choice(feasible)
+                undervisited = [
+                    a
+                    for a in feasible
+                    if int(self.visit_counts[prof].get(enc.leg_states[ACTION_SPACE[a][0]], np.zeros(NUM_MODES))[a % NUM_MODES]) < 8
+                ]
+                chosen = self.rng.choice(undervisited) if undervisited else self.rng.choice(feasible)
                 src = "frap_explore"
             else:
                 vals = [float(scores[a]) if a in feasible else -math.inf for a in range(NUM_ACTIONS)]
@@ -369,7 +374,7 @@ class PairwiseFRAPSMDPController:
 
         self.visit_counts[prof][ls][mode_idx] += 1
         n_v = int(self.visit_counts[prof][ls][mode_idx])
-        alpha_eff = max(self.alpha_min, self.alpha / math.sqrt(float(n_v)))
+        alpha_eff = max(self.alpha_min, self.alpha / (1.0 + 0.025 * (max(0, n_v - 1) ** 0.75)))
 
         # Normalized LMS split across self and pairwise heads (||[1, 1/3, 1/3, 1/3]||^2 = 4/3 -> 0.75, 0.25)
         self.q_bank[prof][ls][mode_idx] += 0.75 * alpha_eff * td
@@ -377,6 +382,146 @@ class PairwiseFRAPSMDPController:
             self.pair_bank[prof][ps][mode_idx] += 0.25 * alpha_eff * td
 
         return float(np.linalg.norm(td))
+
+    def update_all_profiles(
+        self,
+        obs: Observation,
+        action_idx: int,
+        reward_vec: np.ndarray,
+        next_obs: Observation,
+        elapsed_dt: float,
+        done: bool,
+    ) -> float:
+        """Synchronized off-policy C-GPI update across every canonical profile from one transition."""
+        enc = self.encoder.encode(obs)
+        next_enc = self.encoder.encode(next_obs)
+        app = ACTION_SPACE[action_idx][0]
+        mode_idx = action_idx % NUM_MODES
+        ls = enc.leg_states[app]
+        p_tup = enc.pair_states[app]
+        g_eff = 0.0 if done else effective_smdp_discount(elapsed_dt, gamma=self.gamma)
+        f_next = self.scheduler.evaluate(next_obs).feasible_action_indices if not done else ()
+        if not done and not f_next:
+            f_next = tuple(range(NUM_ACTIONS))
+
+        td_sum = 0.0
+        for prof in self.profiles:
+            self._ensure_keys(prof, ls, p_tup)
+            if done:
+                target = np.asarray(reward_vec, dtype=np.float64)
+            else:
+                visited_next = [a for a in f_next if self._is_action_visited(prof, next_enc.leg_states, a)]
+                if visited_next:
+                    q_next_mat = self._assemble_q(prof, next_enc.leg_states, next_enc.pair_states)
+                    w_p = get_profile_weights(prof)
+                    scores_next = q_next_mat @ w_p
+                    best_a = max(visited_next, key=lambda a: float(scores_next[a]))
+                    next_v = q_next_mat[best_a]
+                else:
+                    next_v = self.running_v_anchor[prof]
+                target = np.asarray(reward_vec, dtype=np.float64) + g_eff * next_v
+
+            self.running_v_anchor[prof] = 0.995 * self.running_v_anchor[prof] + 0.005 * target
+            q_pred = self.q_bank[prof][ls][mode_idx] + (
+                self.pair_bank[prof][p_tup[0]][mode_idx]
+                + self.pair_bank[prof][p_tup[1]][mode_idx]
+                + self.pair_bank[prof][p_tup[2]][mode_idx]
+            ) / 3.0
+            td = target - q_pred
+
+            self.visit_counts[prof][ls][mode_idx] += 1
+            n_v = int(self.visit_counts[prof][ls][mode_idx])
+            alpha_eff = max(self.alpha_min, self.alpha / (1.0 + 0.025 * (max(0, n_v - 1) ** 0.75)))
+
+            self.q_bank[prof][ls][mode_idx] += 0.75 * alpha_eff * td
+            for ps in p_tup:
+                self.pair_bank[prof][ps][mode_idx] += 0.25 * alpha_eff * td
+            td_sum += float(np.linalg.norm(td))
+
+        return td_sum / max(1, len(self.profiles))
+
+    def _legs_pairs_from_legacy(
+        self,
+        state: Any,
+        telemetry: Optional[Dict[str, Any]],
+    ) -> Tuple[Dict[str, Tuple[int, ...]], Dict[str, Tuple[Tuple[int, ...], ...]]]:
+        from rl_state import encode_all_leg_states, encode_pair_states_for_leg
+
+        if isinstance(state, Observation):
+            enc = self.encoder.encode(state)
+            return enc.leg_states, enc.pair_states
+
+        curr = int(state[4]) % 4
+        t_map = telemetry["t_clear_by_approach"] if telemetry and "t_clear_by_approach" in telemetry else {a: 0.0 for a in APPROACH_ORDER}
+        w_map = telemetry["wait_by_approach"] if telemetry and "wait_by_approach" in telemetry else {a: 0.0 for a in APPROACH_ORDER}
+        c_map = telemetry["approach_counts"] if telemetry and "approach_counts" in telemetry else {a: {} for a in APPROACH_ORDER}
+        if telemetry and "leg_states" in telemetry and "pair_states" in telemetry:
+            return telemetry["leg_states"], telemetry["pair_states"]
+        legs_t = encode_all_leg_states(curr, t_map, w_map, c_map, self.params)
+        legs = {APPROACH_ORDER[i]: legs_t[i] for i in range(4)}
+        pairs = {APPROACH_ORDER[i]: encode_pair_states_for_leg(i, curr, t_map, w_map, self.params) for i in range(4)}
+        return legs, pairs
+
+    def has_visited_state(self, state: Tuple[int, ...], telemetry: Optional[Dict[str, Any]] = None) -> bool:
+        legs, _ = self._legs_pairs_from_legacy(state, telemetry)
+        return any(
+            self._is_action_visited(p, legs, a_idx)
+            for p in self.profiles
+            for a_idx in range(NUM_ACTIONS)
+        )
+
+    def get_state_q_bank(self, state: Tuple[int, ...], telemetry: Optional[Dict[str, Any]] = None) -> Dict[str, np.ndarray]:
+        legs, pairs = self._legs_pairs_from_legacy(state, telemetry)
+        return {p: self._assemble_q(p, legs, pairs) for p in self.profiles}
+
+    def compute_cgpi_q_values(
+        self,
+        state: Tuple[int, ...],
+        weights: Optional[np.ndarray] = None,
+        telemetry: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        legs, pairs = self._legs_pairs_from_legacy(state, telemetry)
+        w = self.active_weights if weights is None else np.asarray(weights, dtype=np.float64)
+        q_cgpi = np.full(NUM_ACTIONS, -math.inf, dtype=np.float64)
+        eff_q = np.zeros((NUM_ACTIONS, 3), dtype=np.float64)
+        for p in self.profiles:
+            qm = self._assemble_q(p, legs, pairs)
+            sm = qm @ w
+            for a_idx in range(NUM_ACTIONS):
+                if not self._is_action_visited(p, legs, a_idx):
+                    sm[a_idx] = -math.inf
+            improved = sm > q_cgpi
+            q_cgpi[improved] = sm[improved]
+            eff_q[improved] = qm[improved]
+        return q_cgpi, eff_q
+
+    def select_action(
+        self,
+        state: Tuple[int, ...],
+        mask: np.ndarray,
+        training: bool = False,
+        telemetry: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[int, np.ndarray]:
+        del training
+        q_cgpi, eff_q = self.compute_cgpi_q_values(state, telemetry=telemetry)
+        mask_arr = np.asarray(mask, dtype=np.float64)
+        valid = [a for a in range(NUM_ACTIONS) if math.isfinite(float(mask_arr[a]))]
+        if not valid:
+            valid = list(range(NUM_ACTIONS))
+        visited_valid = [a for a in valid if math.isfinite(float(q_cgpi[a]))]
+        if visited_valid:
+            mx = max(float(q_cgpi[a]) for a in visited_valid)
+            best = [a for a in visited_valid if float(q_cgpi[a]) >= mx - 1e-12]
+            return int(best[0]), eff_q
+        # Deterministic clearance fallback when state is unvisited
+        t_map = telemetry.get("t_clear_by_approach", {}) if telemetry else {}
+        valid_apps = {ACTION_SPACE[a][0] for a in valid}
+        pref_app = max(valid_apps, key=lambda app: float(t_map.get(app, 0.0)))
+        from rl_agent import min_green_for_clear_time
+        target_g = min_green_for_clear_time(float(t_map.get(pref_app, 0.0)))
+        cands = [a for a in valid if ACTION_SPACE[a][0] == pref_app]
+        best_fb = min(cands, key=lambda a: abs(ACTION_SPACE[a][2] - target_g)) if cands else valid[0]
+        return int(best_fb), eff_q
 
     def decay_epsilon(self) -> None:
         if self.epsilon > self.epsilon_min:

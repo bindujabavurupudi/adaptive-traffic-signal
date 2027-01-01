@@ -1,0 +1,371 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2027-01-01T16:19:07Z",
+  "budgets": [
+    120,
+    300,
+    600
+  ],
+  "results": [
+    {
+      "episodes": 120,
+      "train_sim_duration_sec": 600.0,
+      "duration_sec": 6.086,
+      "coverage": {
+        "mean_early_td_error": 102.1328,
+        "mean_final_td_error": 72.7188,
+        "visited_leg_states": {
+          "balanced": 130,
+          "commuter_priority": 130,
+          "freight_priority": 130,
+          "heavy_freight_priority": 130
+        },
+        "visited_pair_states": {
+          "balanced": 241,
+          "commuter_priority": 241,
+          "freight_priority": 241,
+          "heavy_freight_priority": 241
+        },
+        "total_updates_per_profile": {
+          "balanced": 6601,
+          "commuter_priority": 6601,
+          "freight_priority": 6601,
+          "heavy_freight_priority": 6601
+        }
+      },
+      "metrics": {
+        "episodes_evaluated": 25,
+        "pcu_weighted_delay_sec": 32.5097,
+        "mean_delay_uncensored_sec": 31.4178,
+        "throughput_pcu_per_sec": 0.4814,
+        "throughput_veh_per_sec": 0.4511,
+        "w_95_sec": 65.234,
+        "w_max_sec": 150.0,
+        "starved_vehicles_mean": 18.24,
+        "starved_vehicle_share": 0.1104,
+        "wasted_green_ratio": 0.0496,
+        "edf_interventions_mean": 10.24,
+        "shield_blocks_total": 0,
+        "by_scenario": {
+          "S1_2W_SURGE": {
+            "pcu_weighted_delay_sec": 20.059,
+            "mean_delay_uncensored_sec": 19.459,
+            "throughput_pcu_per_sec": 0.4106,
+            "w_max_sec": 63.0,
+            "starved_vehicles_count": 0.6
+          },
+          "S2_BALANCED": {
+            "pcu_weighted_delay_sec": 26.385,
+            "mean_delay_uncensored_sec": 25.782,
+            "throughput_pcu_per_sec": 0.5033,
+            "w_max_sec": 76.0,
+            "starved_vehicles_count": 2.2
+          },
+          "S3_FREIGHT": {
+            "pcu_weighted_delay_sec": 29.047,
+            "mean_delay_uncensored_sec": 28.173,
+            "throughput_pcu_per_sec": 0.4696,
+            "w_max_sec": 90.0,
+            "starved_vehicles_count": 5.2
+          },
+          "S4_REGIME_SHIFT": {
+            "pcu_weighted_delay_sec": 23.272,
+            "mean_delay_uncensored_sec": 22.186,
+            "throughput_pcu_per_sec": 0.4322,
+            "w_max_sec": 72.0,
+            "starved_vehicles_count": 2.2
+          },
+          "S5_OVERLOAD_STRESS": {
+            "pcu_weighted_delay_sec": 63.786,
+            "mean_delay_uncensored_sec": 61.489,
+            "throughput_pcu_per_sec": 0.5914,
+            "w_max_sec": 150.0,
+            "starved_vehicles_count": 81.0
+          }
+        }
+      },
+      "policy_switching_S3_FREIGHT": {
+        "balanced": {
+          "pcu_weighted_delay_sec": 27.354,
+          "delay_commuter_2w": 26.693,
+          "delay_bus": 29.892,
+          "delay_truck": 28.231
+        },
+        "commuter_priority": {
+          "pcu_weighted_delay_sec": 28.089,
+          "delay_commuter_2w": 24.623,
+          "delay_bus": 30.386,
+          "delay_truck": 29.119
+        },
+        "freight_priority": {
+          "pcu_weighted_delay_sec": 26.373,
+          "delay_commuter_2w": 24.625,
+          "delay_bus": 29.573,
+          "delay_truck": 26.252
+        },
+        "heavy_freight_priority": {
+          "pcu_weighted_delay_sec": 27.146,
+          "delay_commuter_2w": 28.297,
+          "delay_bus": 27.099,
+          "delay_truck": 28.694
+        }
+      },
+      "explainability_sample": {
+        "chosen_action_idx": 11,
+        "runner_up_action_idx": 1,
+        "value_margin": 17.3907,
+        "simplex_distance_to_flip": 1.0189,
+        "head_contributions": {
+          "commuter": -0.2134,
+          "fairness": 0.6739,
+          "freight": 16.9302
+        },
+        "conditional_clear_sec_p10_p50_p90": [
+          3.28,
+          3.67,
+          4.1
+        ]
+      }
+    },
+    {
+      "episodes": 300,
+      "train_sim_duration_sec": 600.0,
+      "duration_sec": 14.328,
+      "coverage": {
+        "mean_early_td_error": 86.9823,
+        "mean_final_td_error": 71.6673,
+        "visited_leg_states": {
+          "balanced": 142,
+          "commuter_priority": 142,
+          "freight_priority": 142,
+          "heavy_freight_priority": 142
+        },
+        "visited_pair_states": {
+          "balanced": 247,
+          "commuter_priority": 247,
+          "freight_priority": 247,
+          "heavy_freight_priority": 247
+        },
+        "total_updates_per_profile": {
+          "balanced": 16271,
+          "commuter_priority": 16271,
+          "freight_priority": 16271,
+          "heavy_freight_priority": 16271
+        }
+      },
+      "metrics": {
+        "episodes_evaluated": 25,
+        "pcu_weighted_delay_sec": 32.878,
+        "mean_delay_uncensored_sec": 31.6941,
+        "throughput_pcu_per_sec": 0.4835,
+        "throughput_veh_per_sec": 0.452,
+        "w_95_sec": 64.228,
+        "w_max_sec": 146.0,
+        "starved_vehicles_mean": 18.4,
+        "starved_vehicle_share": 0.1146,
+        "wasted_green_ratio": 0.0566,
+        "edf_interventions_mean": 10.72,
+        "shield_blocks_total": 0,
+        "by_scenario": {
+          "S1_2W_SURGE": {
+            "pcu_weighted_delay_sec": 19.24,
+            "mean_delay_uncensored_sec": 18.835,
+            "throughput_pcu_per_sec": 0.4144,
+            "w_max_sec": 65.0,
+            "starved_vehicles_count": 0.6
+          },
+          "S2_BALANCED": {
+            "pcu_weighted_delay_sec": 29.034,
+            "mean_delay_uncensored_sec": 27.977,
+            "throughput_pcu_per_sec": 0.5035,
+            "w_max_sec": 83.0,
+            "starved_vehicles_count": 3.8
+          },
+          "S3_FREIGHT": {
+            "pcu_weighted_delay_sec": 32.7,
+            "mean_delay_uncensored_sec": 30.98,
+            "throughput_pcu_per_sec": 0.4639,
+            "w_max_sec": 88.0,
+            "starved_vehicles_count": 10.2
+          },
+          "S4_REGIME_SHIFT": {
+            "pcu_weighted_delay_sec": 21.822,
+            "mean_delay_uncensored_sec": 21.171,
+            "throughput_pcu_per_sec": 0.4366,
+            "w_max_sec": 78.0,
+            "starved_vehicles_count": 1.2
+          },
+          "S5_OVERLOAD_STRESS": {
+            "pcu_weighted_delay_sec": 61.594,
+            "mean_delay_uncensored_sec": 59.507,
+            "throughput_pcu_per_sec": 0.5989,
+            "w_max_sec": 146.0,
+            "starved_vehicles_count": 76.2
+          }
+        }
+      },
+      "policy_switching_S3_FREIGHT": {
+        "balanced": {
+          "pcu_weighted_delay_sec": 26.206,
+          "delay_commuter_2w": 22.256,
+          "delay_bus": 24.035,
+          "delay_truck": 29.854
+        },
+        "commuter_priority": {
+          "pcu_weighted_delay_sec": 22.854,
+          "delay_commuter_2w": 23.356,
+          "delay_bus": 20.113,
+          "delay_truck": 24.573
+        },
+        "freight_priority": {
+          "pcu_weighted_delay_sec": 25.817,
+          "delay_commuter_2w": 26.453,
+          "delay_bus": 24.461,
+          "delay_truck": 28.881
+        },
+        "heavy_freight_priority": {
+          "pcu_weighted_delay_sec": 26.459,
+          "delay_commuter_2w": 25.571,
+          "delay_bus": 26.14,
+          "delay_truck": 29.225
+        }
+      },
+      "explainability_sample": {
+        "chosen_action_idx": 6,
+        "runner_up_action_idx": 0,
+        "value_margin": 94.6528,
+        "simplex_distance_to_flip": null,
+        "head_contributions": {
+          "commuter": 1.5769,
+          "fairness": 7.4073,
+          "freight": 85.6686
+        },
+        "conditional_clear_sec_p10_p50_p90": [
+          2.99,
+          3.45,
+          3.79
+        ]
+      }
+    },
+    {
+      "episodes": 600,
+      "train_sim_duration_sec": 600.0,
+      "duration_sec": 29.144,
+      "coverage": {
+        "mean_early_td_error": 95.9332,
+        "mean_final_td_error": 58.3878,
+        "visited_leg_states": {
+          "balanced": 147,
+          "commuter_priority": 147,
+          "freight_priority": 147,
+          "heavy_freight_priority": 147
+        },
+        "visited_pair_states": {
+          "balanced": 268,
+          "commuter_priority": 268,
+          "freight_priority": 268,
+          "heavy_freight_priority": 268
+        },
+        "total_updates_per_profile": {
+          "balanced": 32071,
+          "commuter_priority": 32071,
+          "freight_priority": 32071,
+          "heavy_freight_priority": 32071
+        }
+      },
+      "metrics": {
+        "episodes_evaluated": 25,
+        "pcu_weighted_delay_sec": 31.3774,
+        "mean_delay_uncensored_sec": 30.365,
+        "throughput_pcu_per_sec": 0.4813,
+        "throughput_veh_per_sec": 0.4503,
+        "w_95_sec": 62.08,
+        "w_max_sec": 154.0,
+        "starved_vehicles_mean": 17.36,
+        "starved_vehicle_share": 0.1039,
+        "wasted_green_ratio": 0.0521,
+        "edf_interventions_mean": 9.44,
+        "shield_blocks_total": 0,
+        "by_scenario": {
+          "S1_2W_SURGE": {
+            "pcu_weighted_delay_sec": 18.642,
+            "mean_delay_uncensored_sec": 18.634,
+            "throughput_pcu_per_sec": 0.412,
+            "w_max_sec": 60.0,
+            "starved_vehicles_count": 0.0
+          },
+          "S2_BALANCED": {
+            "pcu_weighted_delay_sec": 26.903,
+            "mean_delay_uncensored_sec": 25.53,
+            "throughput_pcu_per_sec": 0.5002,
+            "w_max_sec": 66.0,
+            "starved_vehicles_count": 1.2
+          },
+          "S3_FREIGHT": {
+            "pcu_weighted_delay_sec": 27.824,
+            "mean_delay_uncensored_sec": 27.01,
+            "throughput_pcu_per_sec": 0.466,
+            "w_max_sec": 73.0,
+            "starved_vehicles_count": 3.0
+          },
+          "S4_REGIME_SHIFT": {
+            "pcu_weighted_delay_sec": 21.782,
+            "mean_delay_uncensored_sec": 21.007,
+            "throughput_pcu_per_sec": 0.4377,
+            "w_max_sec": 75.0,
+            "starved_vehicles_count": 1.4
+          },
+          "S5_OVERLOAD_STRESS": {
+            "pcu_weighted_delay_sec": 61.736,
+            "mean_delay_uncensored_sec": 59.644,
+            "throughput_pcu_per_sec": 0.5906,
+            "w_max_sec": 154.0,
+            "starved_vehicles_count": 81.2
+          }
+        }
+      },
+      "policy_switching_S3_FREIGHT": {
+        "balanced": {
+          "pcu_weighted_delay_sec": 27.473,
+          "delay_commuter_2w": 25.917,
+          "delay_bus": 27.742,
+          "delay_truck": 29.612
+        },
+        "commuter_priority": {
+          "pcu_weighted_delay_sec": 25.654,
+          "delay_commuter_2w": 27.165,
+          "delay_bus": 27.889,
+          "delay_truck": 25.725
+        },
+        "freight_priority": {
+          "pcu_weighted_delay_sec": 27.697,
+          "delay_commuter_2w": 26.077,
+          "delay_bus": 27.815,
+          "delay_truck": 29.542
+        },
+        "heavy_freight_priority": {
+          "pcu_weighted_delay_sec": 27.697,
+          "delay_commuter_2w": 26.077,
+          "delay_bus": 27.815,
+          "delay_truck": 29.542
+        }
+      },
+      "explainability_sample": {
+        "chosen_action_idx": 8,
+        "runner_up_action_idx": 3,
+        "value_margin": 8.7112,
+        "simplex_distance_to_flip": null,
+        "head_contributions": {
+          "commuter": 0.0565,
+          "fairness": 0.5655,
+          "freight": 8.0891
+        },
+        "conditional_clear_sec_p10_p50_p90": [
+          3.29,
+          3.79,
+          4.2
+        ]
+      }
+    }
+  ]
+}

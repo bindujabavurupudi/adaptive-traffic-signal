@@ -30,9 +30,11 @@ class EpisodeMetrics:
     total_delay_sec: float = 0.0
     mean_delay_sec: float = 0.0
     mean_delay_uncensored_sec: float = 0.0
+    pcu_weighted_delay_sec: float = 0.0
     w_95_sec: float = 0.0
     w_max_sec: float = 0.0
     throughput_veh_per_sec: float = 0.0
+    throughput_pcu_per_sec: float = 0.0
     wasted_green_sec: float = 0.0
     wasted_green_ratio: float = 0.0
     starvation_violations: int = 0
@@ -67,6 +69,10 @@ class MetricsTracker:
         self.mask_activations: int = 0
         self.decisions_count: int = 0
         self.timeseries: List[Dict[str, Any]] = []
+        # Latest 1-second tick PCU-weighted waiting delay accumulators (size/class grounded)
+        self.last_tick_pcu_wait: float = 0.0
+        self.last_tick_pcu_comm_wait: float = 0.0
+        self.last_tick_pcu_hv_wait: float = 0.0
 
     def record_arrival(self, in_eval: bool) -> None:
         self.total_arrived += 1
@@ -93,6 +99,9 @@ class MetricsTracker:
         cum_wait = 0.0
         cum_hv_wait = 0.0
         cum_comm_wait = 0.0
+        cum_pcu_wait = 0.0
+        cum_pcu_hv_wait = 0.0
+        cum_pcu_comm_wait = 0.0
         cum_q_veh = 0.0
         cum_hv_veh = 0.0
         cum_comm_veh = 0.0
@@ -108,11 +117,15 @@ class MetricsTracker:
                 pcu = self.params.pcu_weights.get(v.vehicle_class, 1.0)
                 cum_q_pcu += pcu
                 cum_wait += v.wait_time
+                pcu_wait = pcu * v.wait_time
+                cum_pcu_wait += pcu_wait
                 if v.vehicle_class in ("bus", "truck"):
                     cum_hv_wait += v.wait_time
+                    cum_pcu_hv_wait += pcu_wait
                     cum_hv_veh += 1.0
                 elif v.vehicle_class in ("bike", "rickshaw", "car"):
                     cum_comm_wait += v.wait_time
+                    cum_pcu_comm_wait += pcu_wait
                     cum_comm_veh += 1.0
                 if v.wait_time > max_wait_now:
                     max_wait_now = v.wait_time
@@ -123,6 +136,10 @@ class MetricsTracker:
                     if v.wait_time > self.params.w_max and not v.starved_counted:
                         v.starved_counted = True
                         self.starved_vehicles_count += 1
+
+        self.last_tick_pcu_wait = cum_pcu_wait
+        self.last_tick_pcu_comm_wait = cum_pcu_comm_wait
+        self.last_tick_pcu_hv_wait = cum_pcu_hv_wait
 
         if in_eval:
             self.queue_length_samples.append(total_q)
@@ -228,6 +245,22 @@ class MetricsTracker:
             cls_name: float(np.mean(delays)) if delays else 0.0
             for cls_name, delays in class_delays_local.items()
         }
+        total_pcu_wait = sum(
+            float(self.params.pcu_weights.get(cls_name, 1.0)) * float(np.sum(delays))
+            for cls_name, delays in class_delays_local.items()
+            if delays
+        )
+        total_pcu_cohort = sum(
+            float(self.params.pcu_weights.get(cls_name, 1.0)) * float(len(delays))
+            for cls_name, delays in class_delays_local.items()
+            if delays
+        )
+        pcu_weighted_delay = total_pcu_wait / max(1e-6, total_pcu_cohort)
+        discharged_pcu = sum(
+            float(self.params.pcu_weights.get(cls_name, 1.0)) * float(cnt)
+            for cls_name, cnt in self.class_discharged_counts.items()
+        )
+        tp_pcu = discharged_pcu / eval_duration
 
         return EpisodeMetrics(
             total_vehicles_arrived=arrived_cohort,
@@ -236,9 +269,11 @@ class MetricsTracker:
             total_delay_sec=float(np.sum(uncensored_delays)) if uncensored_delays else 0.0,
             mean_delay_sec=mean_served,
             mean_delay_uncensored_sec=mean_uncensored,
+            pcu_weighted_delay_sec=pcu_weighted_delay,
             w_95_sec=w_95,
             w_max_sec=w_max,
             throughput_veh_per_sec=tp,
+            throughput_pcu_per_sec=tp_pcu,
             wasted_green_sec=self.wasted_green_approach_sec,
             wasted_green_ratio=min(1.0, wasted_ratio),
             starvation_violations=self.starvation_events,

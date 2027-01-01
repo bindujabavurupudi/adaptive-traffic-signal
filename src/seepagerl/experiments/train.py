@@ -41,21 +41,20 @@ def step_unbiased_cost(
     # Track exact vehicle-seconds accumulated over step intervals
     wait_start = sum(v.wait_time for a in sim.APPROACHES for v in sim.queues[a])
 
-    # Snapshot cumulative counts before step on queue populations via accumulator hook
-    cum_comm_wait = 0.0
-    cum_wait = 0.0
-    cum_hv_wait = 0.0
+    # Accumulate PCU-weighted waiting seconds (size/class grounded, zero double counting)
+    cum_comm_pcu_wait = 0.0
+    cum_pcu_wait = 0.0
+    cum_hv_pcu_wait = 0.0
     max_wait_step = 0.0
 
     orig_age = sim.metrics.age_and_measure_tick
 
     def _tracked_age(queues, t_now, warmup_sec):
-        nonlocal cum_comm_wait, cum_wait, cum_hv_wait, max_wait_step
+        nonlocal cum_comm_pcu_wait, cum_pcu_wait, cum_hv_pcu_wait, max_wait_step
         res = orig_age(queues, t_now, warmup_sec)
-        # Tuple layout: (cum_q_pcu, cum_wait, cum_hv_wait, cum_comm_wait, ..., max_wait_now)
-        cum_wait += res[1]
-        cum_hv_wait += res[2]
-        cum_comm_wait += res[3]
+        cum_pcu_wait += sim.metrics.last_tick_pcu_wait
+        cum_hv_pcu_wait += sim.metrics.last_tick_pcu_hv_wait
+        cum_comm_pcu_wait += sim.metrics.last_tick_pcu_comm_wait
         max_wait_step = max(max_wait_step, res[7])
         return res
 
@@ -77,9 +76,9 @@ def step_unbiased_cost(
     switched = (action_idx // 3) != prev_phase
     _ = t0
     r_cost = compute_unbiased_smdp_cost_reward(
-        cumulative_commuter_wait_sec=cum_comm_wait,
-        cumulative_wait_sec=cum_wait,
-        cumulative_hv_wait_sec=cum_hv_wait,
+        cumulative_commuter_wait_sec=cum_comm_pcu_wait,
+        cumulative_wait_sec=cum_pcu_wait,
+        cumulative_hv_wait_sec=cum_hv_pcu_wait,
         wasted_green_sec=wasted_delta,
         phase_switched=switched,
         max_wait_sec=max_wait_step,
@@ -146,7 +145,13 @@ def train_controller(
             )
             r_sum += r_vec
 
-            if isinstance(controller, (TabularE0SMDPController, PairwiseFRAPSMDPController)):
+            if isinstance(controller, PairwiseFRAPSMDPController):
+                if multi_profile:
+                    td = controller.update_all_profiles(obs, prop.action_idx, r_vec, next_obs, elapsed_dt=dt, done=done)
+                else:
+                    td = controller.update(obs, prop.action_idx, r_vec, next_obs, elapsed_dt=dt, done=done)
+                td_norms.append(td)
+            elif isinstance(controller, TabularE0SMDPController):
                 td = controller.update(obs, prop.action_idx, r_vec, next_obs, elapsed_dt=dt, done=done)
                 td_norms.append(td)
             elif isinstance(controller, ContinuousDQNPolicy):
@@ -155,10 +160,18 @@ def train_controller(
 
             obs = next_obs
 
+        if isinstance(controller, PairwiseFRAPSMDPController) and multi_profile:
+            controller.set_active_profile("balanced")
+
         if hasattr(controller, "decay_epsilon"):
             controller.decay_epsilon()
 
         m = sim.get_episode_metrics()
+        cov_legs = (
+            {p: len(controller.q_bank[p]) for p in controller.profiles}
+            if isinstance(controller, PairwiseFRAPSMDPController)
+            else {}
+        )
         rows.append({
             "controller_id": controller.controller_id,
             "train_seed_offset": train_seed_offset,
@@ -167,8 +180,10 @@ def train_controller(
             "profile": prof,
             "mean_td": round(float(np.mean(td_norms)) if td_norms else 0.0, 4),
             "mean_delay_uncensored": round(m.mean_delay_uncensored_sec, 3),
+            "pcu_weighted_delay": round(m.pcu_weighted_delay_sec, 3),
             "throughput": round(m.throughput_veh_per_sec, 4),
             "cost_total": round(float(-np.sum(r_sum)), 3),
+            "visited_leg_states": cov_legs,
         })
 
         if log_every > 0 and (ep % log_every == 0 or ep == protocol.num_train_episodes):

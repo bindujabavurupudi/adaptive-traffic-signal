@@ -3,7 +3,7 @@ Explicit boundary dataclasses separating simulator truth, observable detector fi
 signal automaton state, controller requests, executed actions, and outcome summaries.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, Literal, Tuple
 
 SignalPhaseColor = Literal["GREEN", "YELLOW", "ALL_RED"]
@@ -42,6 +42,8 @@ class Observation:
     leg_states: Dict[str, Tuple[int, int, int, int, int]]
     pair_states: Dict[str, Tuple[Tuple[int, int, int, int, int], ...]]
     observation_confidence: float = 1.0
+    occupied_area_m2_by_approach: Dict[str, float] = field(default_factory=dict)
+    occupancy_ratio_by_approach: Dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
