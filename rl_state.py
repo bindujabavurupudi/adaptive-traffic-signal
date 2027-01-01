@@ -107,8 +107,16 @@ def compute_seepage_clear_time(
     s_burst = max(1e-6, float(params.s_burst))
     s_sat = max(1e-6, float(params.s_sat))
 
-    # Clamp pore blockage & effective seepage fraction strictly in [0, 1] for conservation
-    rho_hv = min(1.0, max(0.0, (n_hv / float(n_total)) * float(params.beta_block)))
+    # Physical occupied-area share of heavy vehicles blocks lateral seepage pores
+    fp = config.VEHICLE_FOOTPRINTS_M2
+    area_hv = n_bus * fp["bus"] + n_truck * fp["truck"]
+    area_total = (
+        n_bike * fp["bike"]
+        + n_rick * fp["rickshaw"]
+        + n_car * fp["car"]
+        + area_hv
+    )
+    rho_hv = min(1.0, max(0.0, (area_hv / max(1e-6, area_total)) * float(params.beta_block)))
     red_factor = 0.0 if in_motion else (1.0 - math.exp(-max(0.0, float(red_elapsed_sec)) / tau_seep))
     alpha_seep = min(1.0, max(0.0, float(params.alpha_max) * red_factor * (1.0 - rho_hv)))
 
@@ -240,13 +248,13 @@ def encode_leg_state(
     n_car = cnt.get("car", 0)
     n_bus = cnt.get("bus", 0)
     n_truck = cnt.get("truck", 0)
-    n_tot = n_bike + n_rick + n_car + n_bus + n_truck
-    n_hv = int(n_bus + n_truck)
-    # Include both bikes and rickshaws as laterally seeping commuter two/three-wheelers
-    n_2w = int(n_bike + n_rick)
-    if n_hv >= 1 and (n_hv / max(1, n_tot) >= 0.25 or n_hv >= 2):
+    fp = config.VEHICLE_FOOTPRINTS_M2
+    area_hv = n_bus * fp["bus"] + n_truck * fp["truck"]
+    area_2w = n_bike * fp["bike"] + n_rick * fp["rickshaw"]
+    area_tot = area_2w + n_car * fp["car"] + area_hv
+    if area_tot > 0.0 and (area_hv / area_tot) >= 0.35:
         dom = 2
-    elif n_2w / max(1, n_tot) >= 0.45:
+    elif area_tot > 0.0 and (area_2w / area_tot) >= 0.35:
         dom = 1
     else:
         dom = 0
@@ -384,9 +392,16 @@ def build_seepage_rl_state(
     b_t_opp = discretize_opp_clear_time(t_clear_by_app[opp_app], params)
     b_t_ccw3 = discretize_opp_clear_time(t_clear_by_app[ccw3_app], params)
 
-    total_veh = sum(sum(c.values()) for c in counts_by_app.values())
-    total_hv = sum(c["bus"] + c["truck"] for c in counts_by_app.values())
-    hv_regime = 1 if (total_veh > 0 and (total_hv / float(total_veh)) >= 0.25) else 0
+    fp = config.VEHICLE_FOOTPRINTS_M2
+    total_area = sum(
+        sum(c.get(k, 0) * fp[k] for k in fp)
+        for c in counts_by_app.values()
+    )
+    total_hv_area = sum(
+        c["bus"] * fp["bus"] + c["truck"] * fp["truck"]
+        for c in counts_by_app.values()
+    )
+    hv_regime = 1 if (total_area > 0.0 and (total_hv_area / total_area) >= 0.35) else 0
 
     opp_waits = [(1, wait_by_app[cw1_app]), (2, wait_by_app[opp_app]), (3, wait_by_app[ccw3_app])]
     argmax_w_rel, max_opp_wait = max(opp_waits, key=lambda x: (x[1], -x[0]))

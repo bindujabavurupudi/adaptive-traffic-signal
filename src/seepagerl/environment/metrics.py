@@ -69,6 +69,10 @@ class MetricsTracker:
         self.mask_activations: int = 0
         self.decisions_count: int = 0
         self.timeseries: List[Dict[str, Any]] = []
+        # Latest 1-second tick PCU-weighted waiting delay accumulators (size/class grounded)
+        self.last_tick_pcu_wait: float = 0.0
+        self.last_tick_pcu_comm_wait: float = 0.0
+        self.last_tick_pcu_hv_wait: float = 0.0
 
     def record_arrival(self, in_eval: bool) -> None:
         self.total_arrived += 1
@@ -95,6 +99,9 @@ class MetricsTracker:
         cum_wait = 0.0
         cum_hv_wait = 0.0
         cum_comm_wait = 0.0
+        cum_pcu_wait = 0.0
+        cum_pcu_hv_wait = 0.0
+        cum_pcu_comm_wait = 0.0
         cum_q_veh = 0.0
         cum_hv_veh = 0.0
         cum_comm_veh = 0.0
@@ -110,11 +117,15 @@ class MetricsTracker:
                 pcu = self.params.pcu_weights.get(v.vehicle_class, 1.0)
                 cum_q_pcu += pcu
                 cum_wait += v.wait_time
+                pcu_wait = pcu * v.wait_time
+                cum_pcu_wait += pcu_wait
                 if v.vehicle_class in ("bus", "truck"):
                     cum_hv_wait += v.wait_time
+                    cum_pcu_hv_wait += pcu_wait
                     cum_hv_veh += 1.0
                 elif v.vehicle_class in ("bike", "rickshaw", "car"):
                     cum_comm_wait += v.wait_time
+                    cum_pcu_comm_wait += pcu_wait
                     cum_comm_veh += 1.0
                 if v.wait_time > max_wait_now:
                     max_wait_now = v.wait_time
@@ -125,6 +136,10 @@ class MetricsTracker:
                     if v.wait_time > self.params.w_max and not v.starved_counted:
                         v.starved_counted = True
                         self.starved_vehicles_count += 1
+
+        self.last_tick_pcu_wait = cum_pcu_wait
+        self.last_tick_pcu_comm_wait = cum_pcu_comm_wait
+        self.last_tick_pcu_hv_wait = cum_pcu_hv_wait
 
         if in_eval:
             self.queue_length_samples.append(total_q)

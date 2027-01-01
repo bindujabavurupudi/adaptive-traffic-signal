@@ -12,7 +12,7 @@ from typing import Dict, List, Protocol, Tuple
 
 import numpy as np
 
-from config import APPROACH_ORDER, GREEN_MODE_SPECS, STARVATION_WAIT_THRESHOLD
+from config import APPROACH_ORDER, GREEN_MODE_SPECS, PCU_WEIGHTS, STARVATION_WAIT_THRESHOLD
 from rl_state import (
     LegStateTuple,
     PairStateTuple,
@@ -21,6 +21,7 @@ from rl_state import (
     encode_all_leg_states,
     encode_pair_states_for_leg,
 )
+from seepagerl.config.dimensions import compute_road_occupancy_fraction
 from seepagerl.environment.types import Observation
 from seepagerl.model.seepage import SeepageClearancePredictor
 
@@ -125,9 +126,9 @@ class E1PairwiseFRAPEncoder:
 
 
 class E2ContinuousEncoder:
-    """E2 continuous normalized observation encoder with optional clearance uncertainty."""
+    """E2 continuous size/class-grounded observation encoder (PCU loads + physical road occupancy)."""
 
-    schema_version = "E2.2.0"
+    schema_version = "E2.3.0"
 
     def __init__(
         self,
@@ -144,19 +145,26 @@ class E2ContinuousEncoder:
     def encode(self, obs: Observation) -> np.ndarray:
         feats: List[float] = []
         sig = obs.signal_state
-        max_pcu = max([1.0] + [obs.estimated_pcu_by_approach[a] for a in APPROACH_ORDER])
 
         unc_stds: List[float] = []
         for idx, app in enumerate(APPROACH_ORDER):
             c = obs.queue_counts_by_approach[app]
-            total_c = float(sum(c.values()))
+            bike_pcu = float(c.get("bike", 0)) * PCU_WEIGHTS["bike"]
+            rick_pcu = float(c.get("rickshaw", 0)) * PCU_WEIGHTS["rickshaw"]
+            car_pcu = float(c.get("car", 0)) * PCU_WEIGHTS["car"]
+            hv_pcu = float(c.get("bus", 0)) * PCU_WEIGHTS["bus"] + float(c.get("truck", 0)) * PCU_WEIGHTS["truck"]
+            occ_frac = (
+                float(obs.occupancy_ratio_by_approach[app])
+                if app in obs.occupancy_ratio_by_approach
+                else compute_road_occupancy_fraction(c)
+            )
             feats.extend([
-                min(1.0, float(c.get("bike", 0)) / 15.0),
-                min(1.0, float(c.get("rickshaw", 0)) / 10.0),
-                min(1.0, float(c.get("car", 0)) / 12.0),
-                min(1.0, float(c.get("bus", 0) + c.get("truck", 0)) / 6.0),
+                min(1.0, bike_pcu / 6.0),
+                min(1.0, rick_pcu / 8.0),
+                min(1.0, car_pcu / 12.0),
+                min(1.0, hv_pcu / 15.0),
                 min(1.0, obs.estimated_pcu_by_approach[app] / 25.0),
-                obs.estimated_pcu_by_approach[app] / max_pcu,
+                min(1.0, occ_frac),
                 min(1.5, obs.max_wait_sec_by_approach[app] / max(1.0, self.w_target_sec)),
                 min(1.5, obs.clearance_sec_by_approach[app] / max(1.0, self.max_green_sec)),
             ])
@@ -170,7 +178,6 @@ class E2ContinuousEncoder:
                 unc_stds.append(min(1.0, pred.std_sec / max(1.0, self.max_green_sec)))
             else:
                 unc_stds.append(0.0)
-            _ = total_c
 
         for p_idx in range(4):
             feats.append(1.0 if p_idx == sig.phase_idx else 0.0)

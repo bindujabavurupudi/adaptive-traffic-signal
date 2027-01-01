@@ -6,7 +6,11 @@ import json
 from pathlib import Path
 
 from config import APPROACH_ORDER, PCU_WEIGHTS
-from rl_state import encode_all_leg_states, encode_pair_states_for_leg
+from rl_state import (
+    compute_seepage_clear_time,
+    encode_all_leg_states,
+    encode_pair_states_for_leg,
+)
 from seepagerl.config.dimensions import (
     DEFAULT_ROAD_DIMENSIONS,
     VEHICLE_CLASSES,
@@ -17,8 +21,16 @@ from seepagerl.config.dimensions import (
     summarize_dimension_specs,
 )
 from seepagerl.control.fairness import HeuristicEDFScheduler
+from seepagerl.control.features import E2ContinuousEncoder
+from seepagerl.control.objectives import (
+    V6_CANONICAL_PROFILES,
+    compute_unbiased_smdp_cost_reward,
+    scalarize_cost_reward,
+)
+from seepagerl.environment.simulator import TrafficIntersectionSimulator
 from seepagerl.environment.types import Observation, SignalState
 from seepagerl.experiments.tracker import DEFAULT_VERSION_LADDER, run_versioned_benchmark
+from seepagerl.experiments.train import step_unbiased_cost
 
 
 def test_vehicle_and_road_dimensions_consistency():
@@ -117,3 +129,47 @@ def test_versioned_benchmark_registry_smoke(tmp_path):
     morl_entry = loaded["models"][-1]
     assert "policy_switching_S3_FREIGHT" in morl_entry
     assert "explainability_sample" in morl_entry
+
+
+def test_step1_reward_penalty_invariance_and_pcu_over_count():
+    """Verify Step 1: shared switch/waste penalty invariance across profiles & PCU-weighted delay > raw counts."""
+    r_base = compute_unbiased_smdp_cost_reward(0.0, 0.0, 0.0, wasted_green_sec=5.0, phase_switched=True, elapsed_dt_sec=10.0)
+    vals = [scalarize_cost_reward(r_base, profile_name=p) for p in V6_CANONICAL_PROFILES]
+    for v in vals[1:]:
+        assert abs(v - vals[0]) < 1e-9
+
+    # 2 trucks (5.0 PCU) waiting must cost strictly more than 5 bikes (2.0 PCU) under step_unbiased_cost
+    sim_bikes = TrafficIntersectionSimulator(sim_duration_sec=60.0, warmup_sec=0.0, seed=1)
+    sim_bikes.arrival_schedule = {}
+    sim_bikes.inject_vehicles("East", "bike", count=5)
+    _, r_bikes, _, _ = step_unbiased_cost(sim_bikes, action_idx=0, mask_active=False, active_profile="balanced")
+
+    sim_trucks = TrafficIntersectionSimulator(sim_duration_sec=60.0, warmup_sec=0.0, seed=1)
+    sim_trucks.arrival_schedule = {}
+    sim_trucks.inject_vehicles("East", "truck", count=2)
+    _, r_trucks, _, _ = step_unbiased_cost(sim_trucks, action_idx=0, mask_active=False, active_profile="balanced")
+
+    # Head 1 (system PCU-wait) must penalize 2 trucks (5.0 PCU) more heavily than 5 bikes (2.0 PCU)
+    assert r_trucks[1] < r_bikes[1]
+
+    # Physical occupied area determines HV dominance & E2 occupancy feature even with 5 bikes vs 1 truck
+    mixed = {"bike": 5, "rickshaw": 0, "car": 0, "bus": 0, "truck": 1}
+    legs = encode_all_leg_states(
+        0,
+        {"North": 5.0, "East": 0.0, "South": 0.0, "West": 0.0},
+        {"North": 10.0, "East": 0.0, "South": 0.0, "West": 0.0},
+        {"North": mixed, "East": {}, "South": {}, "West": {}},
+    )
+    assert legs[0][3] == 2  # dom == 2 (HV area share ~73.5% > 35%)
+
+    sim_e2 = TrafficIntersectionSimulator(sim_duration_sec=60.0, warmup_sec=0.0, seed=1)
+    sim_e2.arrival_schedule = {}
+    sim_e2.inject_vehicles("North", "truck", count=2)
+    feat_tr = E2ContinuousEncoder().encode(sim_e2.get_observation())
+    sim_e2_b = TrafficIntersectionSimulator(sim_duration_sec=60.0, warmup_sec=0.0, seed=1)
+    sim_e2_b.arrival_schedule = {}
+    sim_e2_b.inject_vehicles("North", "bike", count=5)
+    feat_bk = E2ContinuousEncoder().encode(sim_e2_b.get_observation())
+    # Index 5 is physical road occupancy ratio; 2 trucks (41.65 m^2) > 5 bikes (7.50 m^2)
+    assert feat_tr[5] > feat_bk[5]
+    assert compute_seepage_clear_time(mixed, 15.0)[0] > compute_seepage_clear_time({"bike": 5}, 15.0)[0]

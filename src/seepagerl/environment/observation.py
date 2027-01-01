@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from config import APPROACH_ORDER
 from rl_state import SeepageParams, StateTuple, build_seepage_rl_state
+from seepagerl.config.dimensions import compute_occupied_area_m2, compute_road_occupancy_fraction
 from seepagerl.environment.metrics import QueuedVehicle
 from seepagerl.environment.types import Observation, SignalState
 
@@ -51,6 +52,8 @@ class ObservationBuilder:
             app: round(sum(cnt.get(k, 0) * self.telemetry_params.pcu_weights[k] for k in self.telemetry_params.pcu_weights), 4)
             for app, cnt in counts.items()
         }
+        occupied_area = {app: round(compute_occupied_area_m2(cnt), 4) for app, cnt in counts.items()}
+        occupancy_ratio = {app: round(compute_road_occupancy_fraction(cnt), 4) for app, cnt in counts.items()}
         return Observation(
             sim_time_sec=float(sim_time_sec),
             signal_state=signal_state,
@@ -62,4 +65,6 @@ class ObservationBuilder:
             leg_states=dict(telemetry.get("leg_states", {})),
             pair_states=dict(telemetry.get("pair_states", {})),
             observation_confidence=1.0,
+            occupied_area_m2_by_approach=occupied_area,
+            occupancy_ratio_by_approach=occupancy_ratio,
         )
